@@ -3,7 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kanto Waterfront Intelligence — Tokyo Bay Towers &amp; Coastal Land (MLIT 2016–2026)</title>
+  <meta name="description" content="Private-office real estate intelligence across Tokyo Bay Wangan landmark towers, Shonan Coast, and Boso Peninsula coastal land — built on 20,361 official MLIT 2016–2026 transactions." />
+  <title>Kanto Waterfront Intelligence — Private Office Real Estate Analytics</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%230F2942'/%3E%3Crect x='4' y='4' width='56' height='56' rx='7' fill='none' stroke='%23D2B078' stroke-width='2'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-family='Georgia,serif' font-size='26' font-weight='700' fill='%23E8D5B0'%3EKW%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style id="kwi-theme">
 /* ==========================================================================
@@ -1115,6 +1122,7 @@ svg text {
 }
 
   </style>
+  <link rel="stylesheet" href="assets/luxury.css" />
 </head>
 <body class="kwi-body">
   <!-- Floating Tooltip & Touch-First Pinned Inspection Card -->
@@ -1126,13 +1134,16 @@ svg text {
       <div class="kwi-container">
         <!-- Row 1: Editorial Title + Global Controls -->
         <div class="kwi-masthead-top">
-          <div class="kwi-brand">
-            <div class="kwi-brand-title-row">
-              <h1 class="kwi-title font-editorial">Kanto Waterfront Intelligence</h1>
-              <span id="kwi-record-badge" class="kwi-badge kwi-badge-neutral tabular-nums">MLIT 2016–2026 · 20,361 Priced Sales</span>
-              <span id="kwi-hydration-pill" class="kwi-badge kwi-badge-neutral tabular-nums">Loading ledger...</span>
+          <div class="kwi-brand lux-brand-wrap">
+            <div class="lux-crest" aria-hidden="true">KW</div>
+            <div>
+              <div class="kwi-brand-title-row">
+                <h1 class="kwi-title font-editorial">Kanto Waterfront Intelligence</h1>
+                <span id="kwi-record-badge" class="kwi-badge kwi-badge-neutral tabular-nums">MLIT 2016–2026 · 20,361 Priced Sales</span>
+                <span id="kwi-hydration-pill" class="kwi-badge kwi-badge-neutral tabular-nums">Loading ledger...</span>
+              </div>
+              <p class="kwi-subtitle">Private Office Real Estate Advisory · Tokyo Bay · Shonan · Boso</p>
             </div>
-            <p class="kwi-subtitle">Tokyo Bay Landmark Towers · Shonan Coast · Boso Peninsula Land Analytics</p>
           </div>
 
           <div class="kwi-toolbar">
@@ -3112,7 +3123,8 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
     const pts=Object.keys(ent.curve||{}).map(y=>({x:+y,y:+ent.curve[y]})).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
     const sp=KWI.ui.buildProportionalLineSvg({id:'atlas-insp-spark',width:360,height:122,pad:{t:10,r:12,b:22,l:82},showLegend:false,yTicks:3,hitRadius:14,ariaLabel:`${ent.name} 10Y trend`,yFormat:v=>isT?F().psqm(v):F().ptsubo(v),series:[{id:'s',label:ent.name,color:`var(--kwi-${bc})`,points:pts}]});
     const ctx=isT?`<div class="ka-ctx"><strong>Transit:</strong> ${esc(ent.station)} (${esc(ent.walk)} min)<br>${esc(ent.note)}</div>`:`<div class="ka-ctx"><strong>Commute:</strong> ${esc(ent.commute)}<br><strong>Profile:</strong> ${esc(ent.vibe)}<br><strong>Hazard:</strong> ${esc(ent.hazard)}${ent.oceanPockets&&ent.oceanPockets.length?`<div class="ka-pk">${ent.oceanPockets.slice(0,4).map(pk=>btn('kwi-pill',`data-ap="${esc(pk)}"`,esc(pk)+' \u2192')).join('')}</div>`:''}</div>`;
-    el.innerHTML=`<div class="ka-sb" style="margin-bottom:.48rem"><div class="kwi-eyebrow">Unified Entity Inspector</div>${btn('kwi-btn kwi-btn-compact'+(sv?' is-active':''),`data-testid="atlas-inspector-watchlist" aria-pressed="${sv}"`,sv?'\u2605 Saved':'\u2606 Watchlist')}</div><select id="atlas-entity-select" class="kwi-select" aria-label="Select entity" style="margin-bottom:.52rem"><optgroup label="Wangan Towers (24)">${(t1.towers||[]).map(t=>`<option value="tower:${esc(t.id)}"${cur==='tower:'+t.id?' selected':''}>${esc(t.name+' ('+cap(t.area)+')')}</option>`).join('')}</optgroup><optgroup label="Coastal Cities (11)">${(t1.coastalCities||[]).map(c=>`<option value="city:${esc(c.code)}"${cur==='city:'+c.code?' selected':''}>${esc(c.name+' ('+c.region+')')}</option>`).join('')}</optgroup></select>${bdg(bc,isT?'Wangan Tower':esc(ent.region+' Coast'))}<h3 class="font-editorial" style="margin:.14rem 0;font-size:1.22rem">${esc(ent.name)}</h3><div class="ka-sub">${esc(sub)}</div><div class="ka-ik tabular-nums">${kpis.map(k=>`<div class="ka-m"><div class="ka-ml">${k[0]}</div><div class="ka-mv">${esc(k[1])}</div><div class="ka-ms">${esc(k[2])}</div></div>`).join('')}</div><div class="kwi-eyebrow">10-Year MLIT Median Trajectory</div><div id="atlas-spark-host">${sp.html}</div>${ctx}<div class="ka-rw" style="margin-top:.5rem">${btn('kwi-btn kwi-btn-primary','data-testid="atlas-inspector-drilldown" style="flex:1"','Drill Down \u2192')}${btn('kwi-btn','data-testid="atlas-inspector-arbitrage" style="flex:1"','Simulate Equity Swap \u2192')}</div>`;
+    const photo=KWI.media?KWI.media.getEntityPhoto(sel.type,ent):'assets/images/hero_tokyo_bay_dusk.jpg';
+    el.innerHTML=`<div class="lux-insp-photo"><img src="${esc(photo)}" alt="${esc(ent.name)}" /><div class="lux-insp-photo-overlay"><div>${bdg(bc,isT?'Wangan Tower':esc(ent.region+' Coast'))}<div class="lux-insp-photo-caption">${esc(ent.name)}</div></div>${btn('kwi-btn kwi-btn-compact'+(sv?' is-active':''),`data-testid="atlas-inspector-watchlist" aria-pressed="${sv}" style="background:rgba(10,18,28,0.72);color:#FAF8F4;border-color:rgba(210,176,120,0.5);backdrop-filter:blur(6px);"`,sv?'\u2605 Saved':'\u2606 Watchlist')}</div></div><div class="ka-sb" style="margin-bottom:.42rem"><div class="kwi-eyebrow">Private Dossier Inspector</div><span class="ka-sub">${esc(sub)}</span></div><select id="atlas-entity-select" class="kwi-select" aria-label="Select entity" style="margin-bottom:.52rem"><optgroup label="Wangan Towers (24)">${(t1.towers||[]).map(t=>`<option value="tower:${esc(t.id)}"${cur==='tower:'+t.id?' selected':''}>${esc(t.name+' ('+cap(t.area)+')')}</option>`).join('')}</optgroup><optgroup label="Coastal Cities (11)">${(t1.coastalCities||[]).map(c=>`<option value="city:${esc(c.code)}"${cur==='city:'+c.code?' selected':''}>${esc(c.name+' ('+c.region+')')}</option>`).join('')}</optgroup></select><div class="ka-ik tabular-nums">${kpis.map(k=>`<div class="ka-m"><div class="ka-ml">${k[0]}</div><div class="ka-mv">${esc(k[1])}</div><div class="ka-ms">${esc(k[2])}</div></div>`).join('')}</div><div class="kwi-eyebrow">10-Year MLIT Median Trajectory</div><div id="atlas-spark-host">${sp.html}</div>${ctx}<div class="ka-rw" style="margin-top:.55rem">${btn('kwi-btn kwi-btn-primary','data-testid="atlas-inspector-drilldown" style="flex:1"','Full Dossier \u2192')}${btn('kwi-btn','data-testid="atlas-inspector-arbitrage" style="flex:1"','Equity Swap \u2192')}</div>`;
     sp.bind(el.querySelector('#atlas-spark-host'));
     const q=(r,s)=>r.querySelector(s),qa=(r,s)=>r.querySelectorAll(s),on=(n,f,ev='click')=>n&&n.addEventListener(ev,f);
     on(q(el,'#atlas-entity-select'),e=>{const p=String(e.target.value||'').split(':');if(p.length===2)selectEntity(p[0],p[1],false);},'change');
@@ -3146,17 +3158,26 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
     ensureStyles();cRoot=rootEl;
     const t1=KWI.data.tier1||{},meta=t1.meta||{},st=computeStats(t1),pks=buildPockets(t1,st.shT);
     allRows=buildRows(t1);resolveEnt(t1);
-    const kpi=(bdr,l,v,bc,bt,s)=>`<div class="kwi-card ka-kc" style="border-left-color:var(--kwi-${bdr})"><div class="kwi-eyebrow">${l}</div><div class="kwi-kpi-val tabular-nums" style="margin:.14rem 0">${esc(v)}</div><div class="ka-rw">${bdg(bc+' tabular-nums',esc(bt))}<span class="ka-sub">${esc(s)}</span></div></div>`;
+    const plinth=(accent,l,v,bt,s)=>`<div class="lux-kpi-plinth" style="--plinth-accent:${accent}"><div class="kwi-eyebrow">${l}</div><div class="kwi-kpi-val tabular-nums">${esc(v)}</div><div class="lux-kpi-plinth-meta"><span style="color:#E8D5B0;font-weight:700">${esc(bt)}</span><span>\u00b7</span><span>${esc(s)}</span></div></div>`;
     const sales=(t1.topWanganSales||[]).map((s,i)=>btn('ka-rb',`data-st="${esc(s.towerId)}" data-sd="${esc(s.district)}"`,`<div style="min-width:0"><div class="ka-t">#${i+1} ${esc(s.towerName)}</div><div class="ka-sub">${esc(s.district)} \u00b7 ${F().num(s.a)} m\u00b2 \u00b7 ${esc(s.fp)} \u00b7 ${esc(F().quarter(s.y,s.q))}</div></div><div class="tabular-nums ka-rt"><div class="ka-b" style="color:var(--kwi-wangan)">${esc(F().money(s.pr))}</div><div class="ka-sub">${esc(F().psqm(s.psqm))}</div></div>`)).join('');
     const pkHtml=pks.map(p=>{const isS=p.region==='Shonan',c=isS?'shonan':'chiba';return btn('ka-rb',`data-pc="${esc(p.cityCode)}" data-pd="${esc(p.districtName)}"`,`<div style="min-width:0"><div class="ka-rw">${bdg(c,esc(p.region))}<span class="ka-t">${esc(p.districtName)}</span></div><div class="ka-sub">${esc(p.cityName)} \u00b7 ${F().num(p.medArea)} m\u00b2 lot</div></div><div class="tabular-nums ka-rt"><div class="ka-b" style="color:var(--kwi-${c})">${esc(F().ptsubo(p.medTsubo))}</div><div class="ka-sub">${isS?`${F().num(p.count)} lots`:`${F().num(p.mult,0)}x vs Shonan \u00b7 ${F().num(p.count)} lots`}</div></div>`);}).join('');
     const wL=(t1.wanganDistricts||[]).length,sL=st.sh.length,cL=st.ch.length;
-    rootEl.innerHTML=`<div class="kwi-stack"><section class="kwi-card ka-h"><div class="ka-top"><div><div class="kwi-eyebrow">Executive Cross-Market Command \u00b7 MLIT XIT001</div><h2 class="font-editorial" style="margin:.14rem 0 .24rem;font-size:1.65rem">Kanto Waterfront Atlas</h2><p style="margin:0;color:var(--kwi-ink-secondary);font-size:.84rem;max-width:66ch">Unified intelligence across Tokyo Bay tower liquidity and Shonan / Boso coastal land arbitrage (2016\u20132026).</p></div><div class="ka-rw">${btn('kwi-btn kwi-btn-primary','data-anav="arbitrage"','Open Arbitrage Lab \u2192')}${btn('kwi-btn','data-anav="trends"','10Y Macro Trends \u2192')}</div></div><div class="kwi-kpi-grid" style="margin-top:.85rem">${kpi('wangan','Tokyo Bay Wangan',F().psqm(st.wPsqm),'alpha',F().signedDelta(st.wGain)+' 10Y',`${F().num(meta.wanganTotal)} sales \u00b7 ${meta.towerCount} towers`)}${kpi('shonan','Shonan Coast Land',F().ptsubo(st.shT),'alpha',F().signedDelta(st.shGain)+' 10Y',`${F().num(st.shCnt)} lots \u00b7 ${sL} cities`)}${kpi('chiba','Chiba / Boso Land',F().ptsubo(st.chT),'chiba',`${F().num(st.ratio,1)}x cheaper vs Shonan`,`${F().num(st.chCnt)} lots \u00b7 ${F().signedDelta(st.chGain)} 10Y`)}${kpi('ink','Official MLIT Dataset',F().num(meta.totalRecords),'neutral',`2016\u20132026 \u00b7 \u00a5${F().num(KWI.state.fxRate,1)}/USD`,`${meta.coastalDistrictCount} coastal districts`)}</div></section><section class="ka-mg"><div class="kwi-card">${hd('Multi-Zoom Cartography','Kanto Coastline &amp; Transit Map','<span class="ka-sub">Tap any pin to inspect</span>')}<div id="atlas-map-host"></div></div><aside class="kwi-card" id="atlas-inspector-card" data-testid="atlas-inspector"></aside></section><section class="ka-sg"><div class="kwi-card">${hd('Tokyo Bay Peak Liquidity','Top 2025\u20132026 Wangan Record Sales',bdg('wangan','Drill Down'))}<div class="ka-ls">${sales}</div></div><div class="kwi-card">${hd('Verified MLIT Ocean Pockets','Shonan vs. Chiba Arbitrage Spread',bdg('shonan','Inspect Lots'))}<div class="ka-ls">${pkHtml}</div></div></section><section class="kwi-card">${hd('Cross-Market Benchmark',`Unified Regional Scorecard (${allRows.length} Waterfront Markets)`,`<div class="ka-rw" role="group" aria-label="Filter scorecard">${[['all',`All (${allRows.length})`],['wangan',`Wangan (${wL})`],['shonan',`Shonan (${sL})`],['chiba',`Chiba (${cL})`]].map(f=>btn('kwi-pill'+(scF===f[0]?' is-active':''),`data-af="${f[0]}"`,f[1])).join('')}</div>`)}<div id="atlas-scorecard-host"></div></section></div>`;
+    rootEl.innerHTML=`<div class="kwi-stack"><section class="lux-hero" aria-label="Kanto Waterfront Private Intelligence Overview"><img class="lux-hero-bg" src="assets/images/hero_tokyo_bay_dusk.jpg" alt="Tokyo Bay Wangan luxury waterfront skyline at twilight" /><div class="lux-hero-scrim"></div><div class="lux-hero-inner"><div class="lux-hero-top"><div><div class="lux-hero-kicker">Private Office Intelligence \u00b7 Official MLIT XIT001 Registry</div><h2 class="lux-hero-title">Tokyo Bay Towers &amp;<br>Pacific Coastal Estates</h2><p class="lux-hero-lead">Institutional-grade valuation, satellite cartography, and cross-market equity arbitrage across 24 landmark Wangan towers and 11 Shonan &amp; Boso coastal enclaves.</p></div><div class="lux-hero-actions">${btn('kwi-btn lux-btn-gold','data-anav="arbitrage"','Model Equity Swap \u2192')}${btn('kwi-btn lux-btn-ghost-light','data-anav="trends"','10Y Macro Report \u2192')}</div></div><div class="lux-hero-kpis">${plinth('#5A9BE0','Tokyo Bay Wangan',F().psqm(st.wPsqm),F().signedDelta(st.wGain)+' 10Y',`${F().num(meta.wanganTotal)} sales \u00b7 ${meta.towerCount} towers`)}${plinth('#2DB5A9','Shonan Coast Land',F().ptsubo(st.shT),F().signedDelta(st.shGain)+' 10Y',`${F().num(st.shCnt)} lots \u00b7 ${sL} cities`)}${plinth('#E09B4B','Chiba / Boso Land',F().ptsubo(st.chT),`${F().num(st.ratio,1)}x vs Shonan`,`${F().num(st.chCnt)} lots \u00b7 ${F().signedDelta(st.chGain)} 10Y`)}${plinth('#D2B078','Verified MLIT Registry',F().num(meta.totalRecords),'2016\u20132026',`${meta.coastalDistrictCount} districts`)}</div></div></section><section><div class="lux-section-head"><div><div class="kwi-eyebrow">Curated Portfolio \u00b7 Flagship Assets &amp; Enclaves</div><h2 class="lux-section-title">Signature Waterfront Collection</h2></div><div class="ka-rw" role="group" aria-label="Filter signature portfolio">${[['all','All Signature (8)'],['wangan','Tokyo Bay Towers'],['shonan','Shonan Coast'],['chiba','Chiba / Boso']].map((f,i)=>btn('kwi-pill'+(i===0?' is-active':''),`data-lux-pf="${f[0]}"`,f[1])).join('')}</div></div><div id="atlas-portfolio-host"></div></section><section class="ka-mg"><div class="kwi-card">${hd('Live Satellite &amp; Editorial Cartography','Kanto Waterfront Interactive Map','<span class="ka-sub">Switch Editorial / Satellite / Streets</span>')}<div id="atlas-map-host"></div></div><aside class="kwi-card" id="atlas-inspector-card" data-testid="atlas-inspector"></aside></section><section class="ka-sg"><div class="kwi-card">${hd('Tokyo Bay Peak Liquidity','Top 2025\u20132026 Wangan Record Sales',bdg('wangan','Drill Down'))}<div class="ka-ls">${sales}</div></div><div class="kwi-card">${hd('Verified MLIT Ocean Pockets','Shonan vs. Chiba Arbitrage Spread',bdg('shonan','Inspect Lots'))}<div class="ka-ls">${pkHtml}</div></div></section><section class="kwi-card">${hd('Cross-Market Benchmark',`Unified Regional Scorecard (${allRows.length} Waterfront Markets)`,`<div class="ka-rw" role="group" aria-label="Filter scorecard">${[['all',`All (${allRows.length})`],['wangan',`Wangan (${wL})`],['shonan',`Shonan (${sL})`],['chiba',`Chiba (${cL})`]].map(f=>btn('kwi-pill'+(scF===f[0]?' is-active':''),`data-af="${f[0]}"`,f[1])).join('')}</div>`)}<div id="atlas-scorecard-host"></div></section></div>`;
   }
 
   function bind(rootEl){
     cRoot=rootEl;
     const q=(r,s)=>r.querySelector(s),qa=(r,s)=>r.querySelectorAll(s),on=(n,f)=>n&&n.addEventListener('click',f);
     if(!subbed){subbed=true;KWI.subscribe((_s,k)=>{if(k.indexOf('watchlist')!==-1)syncWl();});}
+    const pfHost=q(rootEl,'#atlas-portfolio-host');
+    if(pfHost&&KWI.luxury&&KWI.luxury.renderPortfolio){
+      KWI.luxury.renderPortfolio(pfHost,'all');
+      qa(rootEl,'[data-lux-pf]').forEach(b=>on(b,()=>{
+        const fk=b.dataset.luxPf||'all';
+        qa(rootEl,'[data-lux-pf]').forEach(x=>x.classList.toggle('is-active',x.dataset.luxPf===fk));
+        KWI.luxury.renderPortfolio(pfHost,fk);
+      }));
+    }
     const mh=q(rootEl,'#atlas-map-host');
     if(mh&&KWI.map&&KWI.map.render)mapCtrl=KWI.map.render(mh,{selectedEntity:act,onSelect:(a,b)=>{const tp=typeof a==='object'&&a?a.type:a,id=typeof a==='object'&&a?a.id:b;if(tp&&id)selectEntity(tp,id,true);}});
     renderInspector(q(rootEl,'#atlas-inspector-card'));
@@ -3331,6 +3352,10 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
       : `<button type="button" class="kwi-pill${ui.districtSel === 'all' ? ' is-active' : ''}" data-wg-qd="all">All 11 Districts</button>` +
         dists.map(d => `<button type="button" class="kwi-pill${ui.districtSel === d.id ? ' is-active' : ''}" data-wg-qd="${esc(d.id)}">${esc(d.name)} (${F.num(d.count)})</button>`).join('');
 
+    const heroPhoto = KWI.media
+      ? (ui.scope === 'tower' && tower ? KWI.media.getTowerPhoto(tower) : KWI.media.getDistrictPhoto(dist ? dist.id : 'all'))
+      : 'assets/images/hero_tokyo_bay_dusk.jpg';
+
     rootEl.innerHTML = `<div class="kwi-stack">
       <section class="kwi-card">
         <div class="flex items-center justify-between gap-2 flex-wrap mb-3">
@@ -3345,9 +3370,17 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
         </div>
         <div class="flex gap-1.5 flex-wrap mb-3">${qPills}</div>
         <div class="border-t pt-3" style="border-color:var(--kwi-border);">
-          <div class="kwi-eyebrow">${ui.scope === 'tower' ? 'Landmark Tower Profile' : 'Tokyo Bay District Intelligence'}</div>
-          <h2 class="font-editorial text-2xl my-0.5">${esc(title)}</h2>
-          <p class="text-sm mb-2" style="color:var(--kwi-ink-secondary);">${esc(sub)}</p>
+          <div class="lux-detail-showcase">
+            <div class="lux-detail-photo">
+              <img src="${esc(heroPhoto)}" alt="${esc(title)}" />
+              <div class="lux-detail-photo-info">
+                <div class="kwi-eyebrow">${ui.scope === 'tower' ? 'Landmark Tower Private Dossier' : 'Tokyo Bay District Intelligence'}</div>
+                <h2>${esc(title)}</h2>
+                <p>${esc(sub)}</p>
+              </div>
+            </div>
+            <div id="wg-mini-map-host" aria-label="Interactive satellite location map"></div>
+          </div>
           <div class="flex gap-1.5 flex-wrap mb-3">${badges}</div>
           <div class="kwi-kpi-grid">
             ${kpi('Recent Median Unit', esc(F.psqm(med, ui.unit)), 'Est. 70 m\u00b2: ' + esc(F.money(med * 70)), 'var(--kwi-wangan)')}
@@ -3669,6 +3702,14 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
   }
 
   function bind(rootEl) {
+    const miniHost = $(rootEl, '#wg-mini-map-host');
+    if (miniHost && KWI.map && KWI.map.renderMiniMap) {
+      const tw = getTower();
+      const lat = ui.scope === 'tower' && tw ? tw.lat : 35.6515;
+      const lng = ui.scope === 'tower' && tw ? tw.lng : 139.7865;
+      const lbl = ui.scope === 'tower' && tw ? tw.name : (getDist() ? getDist().name : 'Tokyo Bay Wangan');
+      KWI.map.renderMiniMap(miniHost, { lat, lng, label: lbl, accent: '#0F2942', zoom: ui.scope === 'tower' ? 15 : 13 });
+    }
     $$(rootEl, '[data-wg-scope]').forEach(b => b.addEventListener('click', () => {
       const n = b.getAttribute('data-wg-scope'); if (n === ui.scope) return;
       ui.scope = n; resetFilters(); render(rootEl); bind(rootEl);
@@ -3776,10 +3817,12 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
     const bcr = (dObj && dObj.medBcr) || city.medBcr || 50, far = (dObj && dObj.medFar) || city.medFar || 100;
     if (!ui.overrideZoning) { ui.bcrOverride = bcr; ui.farOverride = far; }
 
+    const coPhoto = KWI.media ? KWI.media.getCityPhoto(city) : 'assets/images/coastal_shonan_fuji.jpg';
+
     rootEl.innerHTML = `<div class="kwi-stack">
       <section class="kwi-card">
-        <div class="flex justify-between items-start gap-3 flex-wrap mb-3">
-          <div><div class="kwi-eyebrow">Shonan Coast (4) &amp; Chiba / Boso (7) \u00b7 ${F.num((t1.meta && t1.meta.coastalTotal) || 5731)} Lots</div><h2 class="font-editorial text-2xl my-0.5">${esc(city.name)}${selDist ? ' \u2014 ' + esc(selDist) : ''}</h2><p class="text-sm m-0" style="color:var(--kwi-ink-secondary);">${esc(city.vibe)}</p></div>
+        <div class="flex justify-between items-center gap-3 flex-wrap mb-3">
+          <div class="kwi-eyebrow">Shonan Coast (4) &amp; Chiba / Boso (7) \u00b7 ${F.num((t1.meta && t1.meta.coastalTotal) || 5731)} Lots</div>
           <div class="flex gap-2 items-center flex-wrap">
             <select id="co-city-select" data-testid="coastal-city-select" class="kwi-select kwi-select-inline" aria-label="Select coastal city">
               <optgroup label="Shonan Coast">${cities.filter(c => c.region === 'Shonan').map(c => `<option value="${esc(c.code)}"${c.code === city.code ? ' selected' : ''}>${esc(c.name)} (${F.num(c.count)})</option>`).join('')}</optgroup>
@@ -3791,6 +3834,17 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
           </div>
         </div>
         <div class="flex gap-1.5 flex-wrap mb-3">${cities.map(c => `<button type="button" class="kwi-pill${c.code === city.code ? ' is-active' : ''}" data-co-city="${esc(c.code)}" data-testid="coastal-city-${esc(c.code)}"><span class="inline-block w-2 h-2 rounded-full mr-1" style="background:${regCol(c.region)};"></span>${esc(c.name)} <span class="tabular-nums opacity-75 text-xs">(${F.num(c.count)})</span></button>`).join('')}</div>
+        <div class="lux-detail-showcase">
+          <div class="lux-detail-photo">
+            <img src="${esc(coPhoto)}" alt="${esc(city.name)} coastal estate view" />
+            <div class="lux-detail-photo-info">
+              <div class="kwi-eyebrow">${esc(city.region)} Coast Enclave \u00b7 ${esc(city.commute)}</div>
+              <h2>${esc(city.name)}${selDist ? ' \u2014 ' + esc(selDist) : ''}</h2>
+              <p>${esc(city.vibe)}</p>
+            </div>
+          </div>
+          <div id="co-mini-map-host" aria-label="Interactive coastal satellite map"></div>
+        </div>
         <div class="kwi-kpi-grid mb-3">
           ${kpi('Median / Tsubo', esc(F.ptsubo(dObj ? dObj.medTsubo : city.medTsubo)), esc(F.psqm(dObj ? dObj.medTsubo / TSUBO : city.medSqm, 'jpy_sqm')), rc)}
           ${kpi('Median Lot &amp; Ticket', F.num(dObj ? dObj.medArea : city.medArea) + ' m\u00b2', `${((dObj ? dObj.medArea : city.medArea) / TSUBO).toFixed(0)}t \u00b7 ${esc(F.money(city.medTotalM * 100))}`)}
@@ -4100,6 +4154,16 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
 
   function bind(rootEl) {
     const city = getCity(); if (!city) return;
+    const coMini = $(rootEl, '#co-mini-map-host');
+    if (coMini && KWI.map && KWI.map.renderMiniMap) {
+      KWI.map.renderMiniMap(coMini, {
+        lat: city.lat,
+        lng: city.lng,
+        label: city.name,
+        accent: city.region === 'Shonan' ? '#146B65' : '#A6631E',
+        zoom: 13,
+      });
+    }
     populateDistSelect(rootEl, city);
 
     const cSel = $(rootEl, '#co-city-select');
@@ -5268,5 +5332,6 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
 
 })(window);
   </script>
+  <script src="assets/luxury.js"></script>
 </body>
 </html>
