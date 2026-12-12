@@ -17,14 +17,24 @@
     chibaBluff: 'assets/images/chiba_pacific_bluff.jpg',
   };
 
+  const TOWER_IDS = new Set([
+    'branz-toyosu', 'park-city-toyosu', 'city-towers-twin', 'skyz-toyosu', 'bayz-toyosu',
+    'w-comfort', 'proud-shinonome', 'brillia-ariake', 'city-tower-ariake',
+    'park-tower-kachidoki', 'the-tokyo-towers', 'kachidoki-the-tower',
+    'harumi-flag', 'deux-tours', 'capital-gate', 'world-city', 'shibaura-island',
+    'city-towers-tokyo-bay', 'parkhouse-harumi-tiaro', 'parkhouse-harumi-chrono',
+    'park-tower-harumi', 'global-front-tower', 'mid-tower-grand', 'century-park-tower',
+  ]);
+
   function getTowerPhoto(tower) {
     if (!tower) return IMG.hero;
-    const area = String(tower.area || '').toLowerCase();
     const id = String(tower.id || '').toLowerCase();
+    if (TOWER_IDS.has(id)) return 'assets/images/towers/' + id + '.jpg';
+    const area = String(tower.area || '').toLowerCase();
     if (area === 'kachidoki' || area === 'tsukishima' || area === 'tsukuda') return IMG.kachidoki;
     if (area === 'harumi') return IMG.harumi;
     if (area === 'shibaura' || area === 'konan') return IMG.shibaura;
-    if (id === 'branz-toyosu' || area === 'toyosu' || area === 'shinonome') return IMG.toyosu;
+    if (area === 'toyosu' || area === 'shinonome') return IMG.toyosu;
     return IMG.hero;
   }
 

@@ -1227,7 +1227,7 @@ svg text {
     <footer class="kwi-footer" role="contentinfo">
       <div class="kwi-container kwi-footer-inner">
         <span><strong>Kanto Waterfront Intelligence</strong> · 100% real cached official <a href="https://www.reinfolib.mlit.go.jp/map/" target="_blank" rel="noopener noreferrer" class="kwi-link">MLIT REINFOLIB</a> <code>XIT001</code> data (14,630 Wangan condo + 5,731 priced Coastal land records, 2016–2026).</span>
-        <span>Photography via <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener noreferrer" class="kwi-link">Wikimedia Commons</a> (CC BY / CC BY-SA / CC0): Kakidai, Another Believer, yano, Dick Thomas Johnson, Radek Kucharski, 663highland, Guilhem Vellut, Quercus acuta, Yoshikazu TAKADA, Syced.</span>
+        <span>Open-source photography via <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener noreferrer" class="kwi-link">Wikimedia Commons</a> (CC0 / CC BY / CC BY-SA) — 24 Wangan towers &amp; coastal vistas (<a href="assets/images/towers/credits.json" target="_blank" rel="noopener noreferrer" class="kwi-link">full photographer credits</a>).</span>
       </div>
     </footer>
   </div>
@@ -3569,9 +3569,10 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
       return rA !== rB ? rA - rB : Math.abs(a.d) - Math.abs(b.d);
     });
     if (cnt) cnt.textContent = `${list.filter(s => s.d >= 0).length} within budget / ${list.length}`;
-    host.innerHTML = list.slice(0, 12).map(s => {
+    host.innerHTML = list.map(s => {
       const t = s.t, p = KWI.watchlist.has('tower', t.id);
-      return `<div class="kwi-card p-3 flex flex-col justify-between gap-2"><div><div class="flex justify-between items-start gap-1.5"><strong class="text-sm leading-tight">${esc(t.name)}</strong><span class="kwi-badge ${s.b}">${s.st}</span></div><div class="text-xs mt-0.5" style="color:var(--kwi-ink-muted);">${esc(t.ward)} \u00b7 ${esc(t.station)} (${t.walk}m)</div></div><div class="tabular-nums grid grid-cols-2 gap-1 text-xs p-2 rounded" style="background:var(--kwi-surface-subtle);"><div>Est: <strong>${esc(F.money(s.est * 100))}</strong></div><div>Unit: <strong>${esc(F.psqm(t.medRecent, ui.unit))}</strong></div><div>10Y: <strong style="color:var(--kwi-alpha);">${esc(F.signedDelta(t.gain10y, 0, '%'))}</strong></div><div>Yield: <strong>${esc(F.pct(t.yield, 1))}</strong></div></div><div class="flex gap-1.5"><button type="button" class="kwi-btn kwi-btn-compact flex-1" data-wg-drill="${esc(t.id)}">Drill Down</button><button type="button" class="kwi-btn kwi-btn-compact${p ? ' is-active' : ''}" data-wl-tower-id="${esc(t.id)}" data-wl-short="1">${p ? '\u2605' : '\u2606'}</button></div></div>`;
+      const photo = KWI.media ? KWI.media.getTowerPhoto(t) : `assets/images/towers/${t.id}.jpg`;
+      return `<div class="kwi-card lux-finder-card flex flex-col"><div class="lux-finder-media"><img src="${esc(photo)}" alt="${esc(t.name)}" loading="lazy" /><span class="kwi-badge ${s.b}">${s.st}</span></div><div class="lux-finder-body"><div><strong class="font-editorial text-base leading-tight block">${esc(t.name)}</strong><div class="text-xs mt-0.5" style="color:var(--kwi-ink-muted);">${esc(t.ward)} \u00b7 ${esc(t.station)} (${t.walk}m) \u00b7 ${t.floors}F</div></div><div class="tabular-nums grid grid-cols-2 gap-1 text-xs p-2 rounded" style="background:var(--kwi-surface-subtle);"><div>Est: <strong>${esc(F.money(s.est * 100))}</strong></div><div>Unit: <strong>${esc(F.psqm(t.medRecent, ui.unit))}</strong></div><div>10Y: <strong style="color:var(--kwi-alpha);">${esc(F.signedDelta(t.gain10y, 0, '%'))}</strong></div><div>Yield: <strong>${esc(F.pct(t.yield, 1))}</strong></div></div><div class="flex gap-1.5"><button type="button" class="kwi-btn kwi-btn-compact kwi-btn-primary flex-1" data-wg-drill="${esc(t.id)}">Full Dossier \u2192</button><button type="button" class="kwi-btn kwi-btn-compact${p ? ' is-active' : ''}" data-wl-tower-id="${esc(t.id)}" data-wl-short="1">${p ? '\u2605' : '\u2606'}</button></div></div></div>`;
     }).join('');
   }
 
