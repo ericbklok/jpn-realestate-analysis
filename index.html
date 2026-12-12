@@ -3896,11 +3896,6 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
         <div id="coastal-scatter-host" class="kwi-chart-wrap" data-testid="coastal-scatter-host"></div>
       </section>
 
-      <section class="kwi-card">
-        <div class="kwi-card-header"><div><div class="kwi-eyebrow">Official MLIT Land Registry</div><h3 class="kwi-card-title">Lot Transaction Ledger</h3></div><div class="flex gap-2 items-center"><span id="coastal-ledger-count" class="kwi-badge kwi-badge-neutral tabular-nums">0 lots</span><button type="button" class="kwi-btn kwi-btn-compact kwi-btn-primary" id="coastal-csv-btn" data-testid="coastal-csv-btn">Export CSV</button></div></div>
-        <div id="coastal-ledger-host"></div>
-      </section>
-
       <section class="kwi-card" data-testid="coastal-build-calculator">
         <div class="kwi-card-header"><div><div class="kwi-eyebrow">Real City/District BCR &amp; FAR Legal Envelope</div><h3 class="kwi-card-title">Total Build Budget &amp; Zoning Compliance Studio</h3></div><span class="kwi-badge kwi-badge-neutral">60fps Live</span></div>
         <div class="kwi-grid-2 items-start">
@@ -3958,6 +3953,11 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
           ['3. Tsunami, Landslide & Retaining Walls', 'Cross-check MLIT Tsunami, Steep Slope, and Storm Surge layers; inspect hillside retaining walls (\u00a55M\u2013\u00a520M replacement exposure).'],
           ['4. Salt-Air Specs & Rural Utilities', 'Specify marine-grade cladding, stainless fasteners, and triple-seal sashes; confirm municipal water/sewer vs. septic, well, and propane.'],
         ].map(p => `<div ${SUB_BOX}><strong class="text-xs">${p[0]}</strong><p class="text-xs mt-1 mb-0" style="color:var(--kwi-ink-secondary);">${p[1]}</p></div>`).join('')}</div>
+      </section>
+
+      <section class="kwi-card">
+        <div class="kwi-card-header"><div><div class="kwi-eyebrow">Official MLIT Land Registry</div><h3 class="kwi-card-title">Lot Transaction Ledger</h3></div><div class="flex gap-2 items-center"><span id="coastal-ledger-count" class="kwi-badge kwi-badge-neutral tabular-nums">0 lots</span><button type="button" class="kwi-btn kwi-btn-compact kwi-btn-primary" id="coastal-csv-btn" data-testid="coastal-csv-btn">Export CSV</button></div></div>
+        <div id="coastal-ledger-host"></div>
       </section>
     </div>`;
   }
@@ -4488,6 +4488,8 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
         <div class="text-xs mt-1.5" style="color:var(--kwi-ink-muted);">MLIT merged REINS brokerage contracts (c=1) starting <strong>2021 Q1</strong>. Use <em>MLIT Transactions Only</em> to view the continuous 10-year registry series without the 2021 Q1 structural jump.</div>
       </section>
 
+      <div id="tr-macro-lab-host"></div>
+
       <section class="kwi-card" data-testid="trends-spread-tracker">
         <div class="kwi-card-header"><div><div class="kwi-eyebrow">Structural Divergence &amp; Multiples</div><h3 class="kwi-card-title">Cross-Market Spread Tracker</h3></div><button type="button" class="kwi-btn kwi-btn-compact kwi-btn-primary" id="tr-arb-cta">Model in Arbitrage Lab \u2192</button></div>
         <div class="kwi-grid-3 mb-4">
@@ -4498,8 +4500,6 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
         <div class="kwi-eyebrow mb-2">All 22 Markets \u2014 10Y Nominal, USD &amp; Real CPI Performance</div>
         <div id="tr-perf-table-host"></div>
       </section>
-
-      <div id="tr-macro-lab-host"></div>
     </div>`;
   }
 
