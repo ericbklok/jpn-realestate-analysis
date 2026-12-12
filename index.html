@@ -1696,6 +1696,17 @@ window.__TIER2_B64__ = "H4sIAAAAAAACA+y92Y4kO5Il+C/32ZHgJiQ1f6WQD9U1GKCBBnrQPcA8
     };
   };
 
+  KWI.scrollToDossierTop = function () {
+    const snap = function () {
+      try { window.scrollTo(0, 0); } catch (_e) {}
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+    };
+    snap();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(snap);
+    setTimeout(snap, 140);
+  };
+
   KWI.navigate = function (tab, params) {
     const p = params || {};
     const nextTab = KWI.TAB_ORDER.indexOf(tab) !== -1 ? tab : 'atlas';
@@ -1705,8 +1716,8 @@ window.__TIER2_B64__ = "H4sIAAAAAAACA+y92Y4kO5Il+C/32ZHgJiQ1f6WQD9U1GKCBBnrQPcA8
     const patch = Object.assign({}, p, { tab: nextTab, cmdkOpen: false });
     delete patch.scrollTop;
     KWI.setState(patch);
-    if (p.scrollTop !== false && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-      try { window.scrollTo(0, 0); } catch (_e) {}
+    if (p.scrollTop !== false && typeof window !== 'undefined') {
+      KWI.scrollToDossierTop();
     }
   };
 
@@ -3731,7 +3742,7 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
       wrap._wgClickBound = true;
       wrap.addEventListener('click', e => {
         const wl = e.target.closest('[data-wl-tower-id]'); if (wl) { KWI.watchlist.toggle('tower', wl.getAttribute('data-wl-tower-id')); return; }
-        const dr = e.target.closest('[data-wg-drill]'); if (dr) { e.preventDefault(); const id = dr.getAttribute('data-wg-drill'), t = D.getTower(id); if (!t) return; ui.scope = 'tower'; ui.towerId = id; resetFilters(); seedFromTower(t); KWI.setState({ tab: 'wangan', selectedTowerId: id, selectedWanganDistrict: t.area || KWI.state.selectedWanganDistrict }, { force: true }); requestAnimationFrame(() => { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_e) { window.scrollTo(0, 0); } }); return; }
+        const dr = e.target.closest('[data-wg-drill]'); if (dr) { e.preventDefault(); const id = dr.getAttribute('data-wg-drill'), t = D.getTower(id); if (!t) return; ui.scope = 'tower'; ui.towerId = id; resetFilters(); seedFromTower(t); KWI.setState({ tab: 'wangan', selectedTowerId: id, selectedWanganDistrict: t.area || KWI.state.selectedWanganDistrict }, { force: true }); if (typeof KWI.scrollToDossierTop === 'function') KWI.scrollToDossierTop(); return; }
         const cm = e.target.closest('[data-wg-cmp]'); if (cm) { const id = cm.getAttribute('data-wg-cmp'), i = ui.compareIds.indexOf(id); if (i !== -1) { if (ui.compareIds.length > 1) ui.compareIds.splice(i, 1); } else { if (ui.compareIds.length >= 4) ui.compareIds.shift(); ui.compareIds.push(id); } renderCompare(rootEl, (D.tier1 && D.tier1.towers) || []); }
       });
     }
