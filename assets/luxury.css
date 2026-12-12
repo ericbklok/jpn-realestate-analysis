@@ -1386,11 +1386,34 @@ input[type="range"].kwi-slider::-moz-range-thumb {
   margin-top: 0.2rem;
 }
 
+.lux-macro-grid {
+  display: grid;
+  grid-template-columns: minmax(250px, 0.92fr) minmax(0, 2.08fr);
+  gap: 1.15rem;
+  align-items: start;
+}
+
+.lux-macro-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.72rem;
+  background: var(--kwi-surface-subtle);
+  border: 1px solid var(--kwi-border);
+  border-radius: 8px;
+  padding: 0.9rem 1rem;
+}
+
+.lux-hm-table td,
+.lux-hm-table th {
+  padding: 0.62rem 0.65rem;
+}
+
 @media (max-width: 1020px) {
   .lux-spec-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .lux-dossier-cols {
+  .lux-dossier-cols,
+  .lux-macro-grid {
     grid-template-columns: 1fr;
   }
 }

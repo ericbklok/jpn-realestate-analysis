@@ -1706,7 +1706,7 @@ window.__TIER2_B64__ = "H4sIAAAAAAACA+y92Y4kO5Il+C/32ZHgJiQ1f6WQD9U1GKCBBnrQPcA8
     delete patch.scrollTop;
     KWI.setState(patch);
     if (p.scrollTop !== false && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      try { window.scrollTo(0, 0); } catch (_e) {}
     }
   };
 
@@ -3575,7 +3575,7 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
     host.innerHTML = list.map(s => {
       const t = s.t, p = KWI.watchlist.has('tower', t.id);
       const photo = KWI.media ? KWI.media.getTowerPhoto(t) : `assets/images/towers/${t.id}.jpg`;
-      return `<div class="kwi-card lux-finder-card flex flex-col"><div class="lux-finder-media"><img src="${esc(photo)}" alt="${esc(t.name)}" loading="lazy" /><span class="kwi-badge ${s.b}">${s.st}</span></div><div class="lux-finder-body"><div><strong class="font-editorial text-base leading-tight block">${esc(t.name)}</strong><div class="text-xs mt-0.5" style="color:var(--kwi-ink-muted);">${esc(t.ward)} \u00b7 ${esc(t.station)} (${t.walk}m) \u00b7 ${t.floors}F</div></div><div class="tabular-nums grid grid-cols-2 gap-1 text-xs p-2 rounded" style="background:var(--kwi-surface-subtle);"><div>Est: <strong>${esc(F.money(s.est * 100))}</strong></div><div>Unit: <strong>${esc(F.psqm(t.medRecent, ui.unit))}</strong></div><div>10Y: <strong style="color:var(--kwi-alpha);">${esc(F.signedDelta(t.gain10y, 0, '%'))}</strong></div><div>Yield: <strong>${esc(F.pct(t.yield, 1))}</strong></div></div><div class="flex gap-1.5"><button type="button" class="kwi-btn kwi-btn-compact kwi-btn-primary flex-1" data-wg-drill="${esc(t.id)}">Full Dossier \u2192</button><button type="button" class="kwi-btn kwi-btn-compact${p ? ' is-active' : ''}" data-wl-tower-id="${esc(t.id)}" data-wl-short="1">${p ? '\u2605' : '\u2606'}</button></div></div></div>`;
+      return `<div class="kwi-card lux-finder-card flex flex-col"><div class="lux-finder-media" data-wg-drill="${esc(t.id)}" style="cursor:pointer;" title="Open full dossier for ${esc(t.name)}"><img src="${esc(photo)}" alt="${esc(t.name)}" loading="lazy" /><span class="kwi-badge ${s.b}">${s.st}</span></div><div class="lux-finder-body"><div><strong class="font-editorial text-base leading-tight block" data-wg-drill="${esc(t.id)}" style="cursor:pointer;">${esc(t.name)}</strong><div class="text-xs mt-0.5" style="color:var(--kwi-ink-muted);">${esc(t.ward)} \u00b7 ${esc(t.station)} (${t.walk}m) \u00b7 ${t.floors}F</div></div><div class="tabular-nums grid grid-cols-2 gap-1 text-xs p-2 rounded" style="background:var(--kwi-surface-subtle);"><div>Est: <strong>${esc(F.money(s.est * 100))}</strong></div><div>Unit: <strong>${esc(F.psqm(t.medRecent, ui.unit))}</strong></div><div>10Y: <strong style="color:var(--kwi-alpha);">${esc(F.signedDelta(t.gain10y, 0, '%'))}</strong></div><div>Yield: <strong>${esc(F.pct(t.yield, 1))}</strong></div></div><div class="flex gap-1.5"><button type="button" class="kwi-btn kwi-btn-compact kwi-btn-primary flex-1" data-wg-drill="${esc(t.id)}">Full Dossier \u2192</button><button type="button" class="kwi-btn kwi-btn-compact${p ? ' is-active' : ''}" data-wl-tower-id="${esc(t.id)}" data-wl-short="1">${p ? '\u2605' : '\u2606'}</button></div></div></div>`;
     }).join('');
   }
 
@@ -3731,7 +3731,7 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
       wrap._wgClickBound = true;
       wrap.addEventListener('click', e => {
         const wl = e.target.closest('[data-wl-tower-id]'); if (wl) { KWI.watchlist.toggle('tower', wl.getAttribute('data-wl-tower-id')); return; }
-        const dr = e.target.closest('[data-wg-drill]'); if (dr) { const id = dr.getAttribute('data-wg-drill'), t = D.getTower(id); ui.scope = 'tower'; resetFilters(); seedFromTower(t); if (id === KWI.state.selectedTowerId) { if (t && t.area) KWI.setState({ selectedWanganDistrict: t.area }, { silentRender: true }); render(rootEl); bind(rootEl); } else { KWI.setState({ selectedTowerId: id, selectedWanganDistrict: (t && t.area) || KWI.state.selectedWanganDistrict }); } window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+        const dr = e.target.closest('[data-wg-drill]'); if (dr) { e.preventDefault(); const id = dr.getAttribute('data-wg-drill'), t = D.getTower(id); if (!t) return; ui.scope = 'tower'; ui.towerId = id; resetFilters(); seedFromTower(t); KWI.setState({ tab: 'wangan', selectedTowerId: id, selectedWanganDistrict: t.area || KWI.state.selectedWanganDistrict }, { force: true }); requestAnimationFrame(() => { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_e) { window.scrollTo(0, 0); } }); return; }
         const cm = e.target.closest('[data-wg-cmp]'); if (cm) { const id = cm.getAttribute('data-wg-cmp'), i = ui.compareIds.indexOf(id); if (i !== -1) { if (ui.compareIds.length > 1) ui.compareIds.splice(i, 1); } else { if (ui.compareIds.length >= 4) ui.compareIds.shift(); ui.compareIds.push(id); } renderCompare(rootEl, (D.tier1 && D.tier1.towers) || []); }
       });
     }
@@ -4487,6 +4487,8 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
         <div class="kwi-eyebrow mb-2">All 22 Markets \u2014 10Y Nominal, USD &amp; Real CPI Performance</div>
         <div id="tr-perf-table-host"></div>
       </section>
+
+      <div id="tr-macro-lab-host"></div>
     </div>`;
   }
 
@@ -4613,6 +4615,7 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
     const arb = $(rootEl, '#tr-arb-cta'); if (arb) arb.addEventListener('click', () => KWI.navigate('arbitrage'));
 
     renderMultiLine(rootEl); renderLiquidity(rootEl); renderPerfTable(rootEl);
+    if (KWI.macroLab && typeof KWI.macroLab.render === 'function') KWI.macroLab.render($(rootEl, '#tr-macro-lab-host'));
   }
 
   KWI.tabs.trends = { render, bind, onHydrated: () => {} };
@@ -5295,7 +5298,7 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
       const shouldRerender = changedKeys.some(function (k) {
         return VIEW_RERENDER_KEYS.indexOf(k) !== -1;
       });
-      if (shouldRerender) {
+      if (shouldRerender || (opts && opts.force)) {
         renderActiveTab();
       }
     });
@@ -5338,5 +5341,6 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
   </script>
   <script src="assets/luxury.js"></script>
   <script src="assets/dossier_and_info.js"></script>
+  <script src="assets/macro_lab.js"></script>
 </body>
 </html>
