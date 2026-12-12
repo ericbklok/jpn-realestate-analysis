@@ -18,7 +18,7 @@
   };
 
   const TOWER_IDS = new Set([
-    'branz-toyosu', 'park-city-toyosu', 'city-towers-twin', 'skyz-toyosu', 'bayz-toyosu',
+    'branz-toyosu', 'park-city-toyosu', 'city-towers-twin', 'city-towers-symbol', 'skyz-toyosu', 'bayz-toyosu',
     'w-comfort', 'proud-shinonome', 'brillia-ariake', 'city-tower-ariake',
     'park-tower-kachidoki', 'the-tokyo-towers', 'kachidoki-the-tower',
     'harumi-flag', 'deux-tours', 'capital-gate', 'world-city', 'shibaura-island',
@@ -82,7 +82,8 @@
   const TOWER_SHORT = {
     'branz-toyosu': 'Branz Toyosu',
     'park-city-toyosu': 'PC Toyosu',
-    'city-towers-twin': 'CT Toyosu',
+    'city-towers-twin': 'CT Twin',
+    'city-towers-symbol': 'CT Symbol',
     'skyz-toyosu': 'SKYZ',
     'bayz-toyosu': 'BAYZ',
     'w-comfort': 'W-Comfort',

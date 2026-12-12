@@ -314,7 +314,7 @@
         `<option value="agg:shonan"${sim.target === 'agg:shonan' ? ' selected' : ''}>Shonan Coast Land (4 Cities)</option>` +
         `<option value="agg:chiba"${sim.target === 'agg:chiba' ? ' selected' : ''}>Chiba / Boso Land (7 Cities)</option>` +
       `</optgroup>` +
-      `<optgroup label="Landmark Wangan Towers (24)">` +
+      `<optgroup label="Landmark Wangan Towers (25)">` +
         towers.map(t => `<option value="tower:${esc(t.id)}"${sim.target === 'tower:' + t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('') +
       `</optgroup>` +
       `<optgroup label="Coastal Cities (11)">` +
