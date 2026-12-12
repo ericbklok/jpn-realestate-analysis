@@ -705,11 +705,236 @@
       how: 'Switch the map layer to "Liquidity" or sort the Regional Scorecard by MLIT Sales to identify the deepest, easiest-to-exit markets.',
       related: ['mlit-data', 'regional-scorecard'],
     },
+    'median': {
+      cat: 'Pricing Metric',
+      title: 'Median Price / Median Rate',
+      plain: 'The exact middle sale price when all closed transactions are lined up from lowest to highest—half of all units sold for more, and half sold for less.',
+      why: 'Unlike a simple average, a median isn’t distorted by one ultra-expensive ¥800M penthouse or one unusually cheap family transfer.',
+      how: 'Use the Median Rate as your baseline "fair market" benchmark for a standard unit in that tower or city.',
+      related: ['iqr', 'percentile'],
+    },
+    'percentile': {
+      cat: 'Deal Grading',
+      title: 'Price Percentile (0th–100th)',
+      plain: 'Shows where a listing’s price per square meter ranks out of 100 real closed sales in that building. For example, the 25th percentile means it is cheaper than 75% of recent sales.',
+      why: 'Instantly tells you whether a broker’s asking price is a bargain (below 30th percentile), fair market (35th–65th), or priced like a trophy penthouse (above 80th).',
+      how: 'If a normal mid-floor unit is priced above the 75th percentile, use the real MLIT comps to negotiate.',
+      related: ['iqr', 'z-score', 'deal-evaluator'],
+    },
+    'z-score': {
+      cat: 'Deal Grading',
+      title: 'Z-Score (Price Deviation)',
+      plain: 'Measures how far a listing’s price sits above or below the building’s typical market price in standard steps. 0.0 means right at market; negative means cheaper; positive means pricier.',
+      why: 'Gives a standardized "cheapness / expensiveness" score across buildings with different price spreads.',
+      how: 'Below -0.7σ = strong value; between -0.7σ and +0.7σ = fair market; above +1.2σ = steep premium (only justified for top floors, corner views, or full renovations).',
+      related: ['percentile', 'iqr'],
+    },
+    'yoy': {
+      cat: 'Growth Metric',
+      title: 'YoY (Year-over-Year Change)',
+      plain: 'The percentage change in median price over the past 12 months compared to the same period one year earlier.',
+      why: 'Captures short-term market momentum—showing whether a tower or coastal city is still accelerating, stabilizing, or cooling off right now.',
+      how: 'Compare YoY alongside 10Y Gain to separate steady long-term compounders from short-term spikes.',
+      related: ['gain-10y', 'macro-trends'],
+    },
+    'gain-10y': {
+      cat: 'Growth Metric',
+      title: '10Y / Since-Launch Appreciation',
+      plain: 'The cumulative percentage increase in median price per m² (or per tsubo) from 2016—or from the tower’s first resale year—through 2025–2026.',
+      why: 'Reveals long-term wealth compounding across a full 10-year Tokyo cycle, smoothing out single-quarter noise.',
+      how: 'Prime Wangan towers have gained +70% to +130% over 10 years, while Shonan land rose +20% to +35%.',
+      related: ['yoy', 'median'],
+    },
+    'ticket': {
+      cat: 'Budget Metric',
+      title: 'Typical Ticket (70 m² Condo / Median Lot)',
+      plain: 'The estimated total purchase price for a standard-sized property—calculated as a 70 m² family condo (2LDK–3LDK) for Wangan towers, or the median lot size for coastal cities.',
+      why: 'Price per m² tells you unit value, while Typical Ticket tells you the actual check size (and mortgage amount) required to buy in.',
+      how: 'Toggle JPY ¥ / USD $ in the top header to view every ticket price in Yen or US Dollars.',
+      related: ['median', 'tsubo'],
+    },
+    'hoa': {
+      cat: 'Ownership Cost',
+      title: 'Monthly HOA & Repair Reserve (管理費・修繕積立金)',
+      plain: 'Every Japanese condo owner pays two monthly building fees: Management Fee (kanrihi) for concierge/cleaning/amenities, plus Repair Reserve (shuzen tsumitatekin) saved for long-term exterior/elevator overhauls.',
+      why: 'These fees directly reduce net rental yield and gradually step up every 5–10 years as a building ages. Well-funded repair reserves protect resale value.',
+      how: 'Multiply the ¥/m² fee by your unit size (e.g., ¥500/m² × 70m² = ¥35,000/month, or ~$235/mo).',
+      related: ['gross-yield', 'whatif-sim'],
+    },
+    'envelope': {
+      cat: 'Japanese Zoning',
+      title: 'Buildable Envelope (BCR / FAR)',
+      plain: 'The maximum legal 3D box you are allowed to build on a piece of land—set by the lot’s Building Coverage Ratio (footprint cap) and Floor Area Ratio (total floor area cap).',
+      why: 'Determines whether a coastal lot can hold a spacious 2-story ocean-view villa or only a modest cottage.',
+      how: 'Check BCR % and FAR % on any coastal city or district, and test your target house size in the Coastal Build Calculator.',
+      related: ['bcr-far', 'uca-road'],
+    },
+    'bcr-only': {
+      cat: 'Japanese Zoning',
+      title: 'BCR — Building Coverage Ratio (建ぺい率)',
+      plain: 'The maximum percentage of your land lot that the house’s ground-floor footprint is legally allowed to cover (leaving the rest as garden, terrace, or parking).',
+      why: 'Scenic coastal zones like Kamakura often enforce a 40% BCR to preserve greenery and ocean sightlines.',
+      how: 'Example: On a 200 m² lot with 40% BCR, your ground-floor footprint can be at most 80 m².',
+      related: ['far-only', 'bcr-far'],
+    },
+    'far-only': {
+      cat: 'Japanese Zoning',
+      title: 'FAR — Floor Area Ratio (容積率)',
+      plain: 'The maximum total combined floor area across all stories of your house, expressed as a percentage of your land lot size.',
+      why: 'Caps how large a house you can legally build—an 80% FAR means total interior space across all floors cannot exceed 80% of the lot area.',
+      how: 'Example: On a 200 m² lot with 80% FAR, you can build up to 160 m² total (e.g., 80 m² on Floor 1 + 80 m² on Floor 2).',
+      related: ['bcr-only', 'bcr-far'],
+    },
+    'road-4m': {
+      cat: 'Japanese Zoning',
+      title: '4-Meter Road Frontage Rule (<4m rd)',
+      plain: 'Under Japan’s Building Standards Act, a residential plot generally must front a legally recognized road at least 4 meters wide (for at least 2m) to allow emergency vehicles and rebuilding.',
+      why: 'Lots on narrow <4m lanes require a "setback" (giving up edge land) or may be legally non-rebuildable, which blocks standard bank mortgages.',
+      how: 'Check "Road ≥ 4m only" in the Coastal Land filters to focus exclusively on clean, bank-financeable parcels.',
+      related: ['uca-road', 'coastal-risk'],
+    },
+    'cpa': {
+      cat: 'Japanese Zoning',
+      title: 'Outside CPA / Non-Divided Planning Area',
+      plain: 'Under Japan’s City Planning Act, rural coastal areas (like parts of Minamiboso or Isumi) may sit Outside the City Planning Area (都市計画区域外) or in Non-Divided zones with looser zoning rules.',
+      why: 'Looser zoning can allow unique custom builds, but often comes with rural infrastructure (septic tanks, propane gas, wells) and stricter bank mortgage underwriting.',
+      how: 'Check the Coastal Risk Scorecard to compare Outside CPA and Non-Divided shares across all 11 coastal cities.',
+      related: ['uca-road', 'coastal-risk'],
+    },
+    'layout-codes': {
+      cat: 'Japanese Layouts',
+      title: 'Japanese Floor-Plan Codes (1K–4LDK / +S)',
+      plain: 'The number is the bedroom count; L = Living, D = Dining, K = Kitchen, R = Studio room, and +S = Service Room / Den (a bonus room that doesn’t legally count as a bedroom due to window size).',
+      why: 'Helps you immediately decode Japanese listings: 1LDK (~40–55m²) suits singles/couples; 2LDK–3LDK (~60–85m²) are the most liquid family units in Tokyo Bay.',
+      how: 'Example: "3LDK+S" means 3 bedrooms, a combined living/dining/kitchen area, plus an extra study or walk-in den.',
+      related: ['floorplan-mix', 'ticket'],
+    },
+    'net-cf': {
+      cat: 'Financial Model',
+      title: 'Net Monthly Cashflow (CF)',
+      plain: 'Estimated monthly rental income minus your monthly mortgage payment, building HOA/repair fees, and estimated property taxes.',
+      why: 'Shows whether a buy-to-let condo pays for itself every month (positive CF) or requires a monthly out-of-pocket contribution (negative CF) in exchange for equity paydown & appreciation.',
+      how: 'Test different down payments and mortgage rates in the What-If Simulator to see where cashflow turns positive.',
+      related: ['gross-yield', 'exit-equity', 'whatif-sim'],
+    },
+    'exit-equity': {
+      cat: 'Financial Model',
+      title: 'Exit Net Equity (-3.3% Brokerage)',
+      plain: 'The net cash you would walk away with if you sold the property at the end of your holding horizon—calculated as Projected Value minus Remaining Loan minus ~3.3% Japanese selling fees.',
+      why: 'In Japan, statutory broker commission is 3% + ¥60,000 + 10% consumption tax (~3.3%). Deducting it upfront gives a realistic net wealth projection.',
+      how: 'Compare Exit Net Equity against your initial Down Payment to judge total leveraged return on equity.',
+      related: ['net-cf', 'tax-deduction'],
+    },
+    'wangan-term': {
+      cat: 'Kanto Region',
+      title: 'Tokyo Bay Wangan (湾岸エリア)',
+      plain: 'Tokyo’s modern reclaimed waterfront district spanning Chuo, Koto, and Minato wards—including Kachidoki, Harumi, Tsukishima, Toyosu, Shinonome, Ariake, and Shibaura.',
+      why: 'Known for wide boulevards, canal parks, modern seismic high-rises, and 5–15 minute commutes to Ginza, Marunouchi, and Shinagawa.',
+      how: 'Explore all 24 landmark towers and 11 Wangan districts on the Wangan Towers tab.',
+      related: ['shonan-term', 'boso-term'],
+    },
+    'shonan-term': {
+      cat: 'Kanto Region',
+      title: 'Shonan Coast (湘南)',
+      plain: 'Japan’s iconic luxury seaside corridor along Sagami Bay (Fujisawa/Enoshima, Kamakura, Zushi, and Hayama), famous for surf culture, Mt. Fuji sunsets, yacht marinas, and historic hillside villas.',
+      why: 'Just 55–70 minutes from Tokyo Station by direct JR train—making it Kanto’s premier high-end beachside & dual-living enclave.',
+      how: 'Compare Shonan’s 4 cities and verified ocean pockets on the Coastal Land & Build tab.',
+      related: ['boso-term', 'wangan-term'],
+    },
+    'boso-term': {
+      cat: 'Kanto Region',
+      title: 'Chiba / Boso Peninsula (房総半島)',
+      plain: 'Chiba’s lush Pacific and Tokyo Bay peninsula (Ichinomiya, Onjuku, Isumi, Kamogawa, Tateyama, Minamiboso, Futtsu), connected to Tokyo/Haneda via the Tokyo Bay Aqua-Line tunnel/bridge.',
+      why: 'Offers dramatic ocean bluffs, Olympic surf breaks, and huge 300–500 m² coastal lots at 1/10th to 1/15th the price of Shonan.',
+      how: 'Use the Arbitrage Lab to see how selling one Tokyo Bay condo can fund a debt-free Boso oceanfront estate.',
+      related: ['shonan-term', 'arb-swap'],
+    },
+    'arbitrage-term': {
+      cat: 'Strategy Concept',
+      title: 'Cross-Market Real Estate Arbitrage',
+      plain: 'Taking advantage of the huge valuation gap between expensive urban Tokyo Bay condos (~¥2.0M–¥3.1M/m²) and affordable Kanto coastal land (~¥15k–¥260k/m²) just 60–90 minutes away.',
+      why: 'Allows urban owners to lock in 10-year tower gains and rotate into dramatically larger coastal land + custom architecture, or fund a 2-base lifestyle.',
+      how: 'Model your exact scenario on the Arbitrage & Dual-Living tab.',
+      related: ['arb-swap', 'arb-dual', 'tax-deduction'],
+    },
   };
 
   /* ========================================================================
-     3. UNIVERSAL (i) EXPLAINER MODAL & AUTOMATIC SECTION ATTACHMENT
+     3. COMPACT ANCHORED POPOVER + FULL GUIDE MODAL
      ======================================================================== */
+  let activePopover = null;
+  let activeAnchor = null;
+
+  function closePopover() {
+    if (activePopover) {
+      activePopover.remove();
+      activePopover = null;
+      activeAnchor = null;
+    }
+  }
+
+  function openPopover(key, anchorEl) {
+    const item = EXPLAINERS[key];
+    if (!item) return;
+    if (activePopover && activeAnchor === anchorEl) {
+      closePopover();
+      return;
+    }
+    closePopover();
+
+    const esc = KWI.fmt ? KWI.fmt.esc : s => String(s || '');
+    const pop = document.createElement('div');
+    pop.id = 'lux-popover';
+    pop.className = 'lux-popover';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', item.title || 'Explanation');
+    pop.innerHTML =
+      `<div class="lux-pop-head">` +
+        `<div>` +
+          `<div class="lux-pop-cat">${esc(item.cat || 'Concept')}</div>` +
+          `<h4 class="lux-pop-h">${esc(item.title)}</h4>` +
+        `</div>` +
+        `<button type="button" class="lux-pop-x" data-pop-close="1" aria-label="Close">&times;</button>` +
+      `</div>` +
+      `<p class="lux-pop-p">${esc(item.plain)}</p>` +
+      `<div class="lux-pop-ex"><strong>Takeaway:</strong> ${esc(item.how || item.why)}</div>` +
+      `<div class="lux-pop-foot">` +
+        `<span style="font-size:0.68rem;color:var(--kwi-ink-muted);">Tap outside or Esc to close</span>` +
+        `<button type="button" class="lux-pop-more" data-pop-full="${esc(key)}">Full guide &rarr;</button>` +
+      `</div>`;
+
+    document.body.appendChild(pop);
+    activePopover = pop;
+    activeAnchor = anchorEl;
+
+    // Smart viewport-clamped positioning next to the clicked element
+    const rect = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : { left: window.innerWidth / 2, top: window.innerHeight / 2, bottom: window.innerHeight / 2, width: 0 };
+    const pw = pop.offsetWidth || 320;
+    const ph = pop.offsetHeight || 200;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let left = rect.left + rect.width / 2 - pw / 2;
+    left = Math.max(12, Math.min(vw - pw - 12, left));
+    let top = rect.bottom + 10;
+    if (top + ph > vh - 12) {
+      top = Math.max(12, rect.top - ph - 10);
+    }
+    pop.style.left = Math.round(left) + 'px';
+    pop.style.top = Math.round(top) + 'px';
+    requestAnimationFrame(() => pop.classList.add('is-open'));
+
+    pop.addEventListener('click', ev => {
+      ev.stopPropagation();
+      if (ev.target.closest('[data-pop-close]')) closePopover();
+      const more = ev.target.closest('[data-pop-full]');
+      if (more) {
+        const k = more.getAttribute('data-pop-full');
+        closePopover();
+        openInfo(k);
+      }
+    });
+  }
+
   function ensureModal() {
     let modal = document.getElementById('lux-info-modal');
     if (modal) return modal;
@@ -739,15 +964,13 @@
       const rel = e.target.closest('[data-info-key]');
       if (rel) openInfo(rel.getAttribute('data-info-key'));
     });
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeInfo();
-    });
     return modal;
   }
 
   function openInfo(key) {
     const item = EXPLAINERS[key];
     if (!item) return;
+    closePopover();
     const modal = ensureModal();
     const esc = KWI.fmt ? KWI.fmt.esc : s => String(s || '');
     modal.querySelector('#lux-info-cat').textContent = item.cat || 'Guide';
@@ -793,19 +1016,35 @@
   function makeInfoBtn(key, label) {
     const esc = KWI.fmt ? KWI.fmt.esc : s => String(s || '');
     const title = (EXPLAINERS[key] && EXPLAINERS[key].title) || label || 'Explain this concept';
-    return `<button type="button" class="lux-info-btn" data-info-key="${esc(key)}" title="Learn more: ${esc(title)}" aria-label="Explain ${esc(title)}">i</button>`;
+    return `<button type="button" class="lux-info-btn" data-info-key="${esc(key)}" title="Explain: ${esc(title)}" aria-label="Explain ${esc(title)}">i</button>`;
   }
 
-  // Global delegated click handler for every (i) button anywhere on the page
+  // Global delegated click handler: clicking any (i) button or dotted .lux-term opens the compact anchored popover
   document.addEventListener('click', e => {
-    const btn = e.target.closest('.lux-info-btn[data-info-key]');
-    if (!btn) return;
-    e.preventDefault();
-    e.stopPropagation();
-    openInfo(btn.getAttribute('data-info-key'));
+    const trigger = e.target.closest('.lux-info-btn[data-info-key], .lux-term[data-info-key]');
+    if (trigger) {
+      e.preventDefault();
+      e.stopPropagation();
+      openPopover(trigger.getAttribute('data-info-key'), trigger);
+      return;
+    }
+    if (activePopover && !e.target.closest('#lux-popover')) {
+      closePopover();
+    }
   });
 
-  /* Automatically attach (i) buttons to matching section headings & concept labels */
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      closePopover();
+      closeInfo();
+    }
+  });
+
+  window.addEventListener('scroll', () => { if (activePopover) closePopover(); }, { passive: true });
+
+  /* ========================================================================
+     4. AUTOMATIC (i) ATTACHMENT + INLINE CLICKABLE TERMINOLOGY LINKER
+     ======================================================================== */
   const HEADING_RULES = [
     ['Tokyo Bay Towers', 'atlas-hero'],
     ['Signature Waterfront Collection', 'signature-portfolio'],
@@ -836,19 +1075,115 @@
     ['Split Liquidity', 'liquidity'],
     ['Spread Tracker', 'spread-tracker'],
     ['Arbitrage & Dual-Living Lab', 'arb-swap'],
+    /* KPI & Control Labels */
     ['P25 – P75 IQR', 'iqr'],
-    ['Legal BCR / FAR', 'bcr-far'],
+    ['IQR Band', 'iqr'],
+    ['Recent Median Unit', 'median'],
+    ['Median Rate', 'median'],
+    ['Median Land', 'tsubo'],
     ['Median / Tsubo', 'tsubo'],
+    ['70 m² Ticket', 'ticket'],
+    ['Typical Ticket', 'ticket'],
+    ['Typical Lot', 'ticket'],
+    ['10Y / Since-Launch', 'gain-10y'],
+    ['10Y Gain', 'gain-10y'],
+    ['MLIT Volume', 'liquidity'],
     ['Verified MLIT', 'mlit-data'],
     ['Official MLIT', 'mlit-data'],
+    ['Legal BCR / FAR', 'bcr-far'],
+    ['BCR Limit', 'bcr-only'],
+    ['FAR Limit', 'far-only'],
+    ['Envelope', 'envelope'],
+    ['Percentile', 'percentile'],
+    ['Z-Score', 'z-score'],
+    ['Gross Yield', 'gross-yield'],
+    ['Net Monthly CF', 'net-cf'],
+    ['Exit Net Equity', 'exit-equity'],
+    ['¥30M Primary Residence Deduction', 'tax-deduction'],
+    ['Road ≥ 4m only', 'road-4m'],
+    ['Exclude UCA', 'uca-road'],
   ];
+
+  // Inline clickable glossary patterns (matched safely inside prose/subtext nodes)
+  const INLINE_TERMS = [
+    [/\b(P25\s*[–-]\s*P75|IQR)\b/g, 'iqr'],
+    [/\b(BCR)\b/g, 'bcr-only'],
+    [/\b(FAR)\b/g, 'far-only'],
+    [/\b(UCA)\b/g, 'uca-road'],
+    [/\b(Tsubo)\b/gi, 'tsubo'],
+    [/\b(REINS)\b/g, 'reins'],
+    [/\b(MLIT)\b/g, 'mlit-data'],
+    [/\b(YoY)\b/g, 'yoy'],
+    [/\b(Z-Score)\b/gi, 'z-score'],
+    [/\b(HOA)\b/g, 'hoa'],
+    [/\b(SRC)\b/g, 'rc-vs-src'],
+    [/\b(Yield)\b/g, 'gross-yield'],
+    [/\b(Freehold)\b/g, 'tenure'],
+    [/\b(Base-Isolated|Vibration-Damped)\b/g, 'seismic'],
+    [/\b(<4m rd)\b/g, 'road-4m'],
+    [/\b(Outside CPA|Non-Divided)\b/g, 'cpa'],
+    [/\b(1K–4LDK|1LDK|2LDK|3LDK|4LDK)\b/g, 'layout-codes'],
+    [/\b(Wangan)\b/g, 'wangan-term'],
+    [/\b(Shonan)\b/g, 'shonan-term'],
+    [/\b(Boso)\b/g, 'boso-term'],
+    [/\b(Arbitrage)\b/g, 'arbitrage-term'],
+  ];
+
+  const SKIP_TAGS = new Set(['BUTTON', 'A', 'SELECT', 'OPTION', 'INPUT', 'TEXTAREA', 'SVG', 'SCRIPT', 'STYLE', 'CODE', 'H1', 'H2', 'H3', 'H4']);
+
+  function linkInlineTerms(root) {
+    if (!root) return;
+    const containers = root.querySelectorAll('.ka-ms, .ka-sub, .ka-ctx, .text-xs, .lux-dossier-detail, .kwi-card p, .kr-ts');
+    containers.forEach(el => {
+      if (el.dataset.luxTermsLinked) return;
+      if (el.closest('button, a, select, svg, #lux-popover, #lux-info-modal')) return;
+      el.dataset.luxTermsLinked = '1';
+
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+      const textNodes = [];
+      let n;
+      while ((n = walker.nextNode())) {
+        if (!n.nodeValue || !n.nodeValue.trim()) continue;
+        const p = n.parentElement;
+        if (!p || SKIP_TAGS.has(p.tagName) || p.classList.contains('lux-term') || p.closest('button, a, svg')) continue;
+        textNodes.push(n);
+      }
+
+      textNodes.forEach(tn => {
+        const orig = tn.nodeValue;
+        // Find first matching glossary term in this text node (keeps UI clean and scannable)
+        for (let i = 0; i < INLINE_TERMS.length; i++) {
+          const [rx, key] = INLINE_TERMS[i];
+          rx.lastIndex = 0;
+          const m = rx.exec(orig);
+          if (!m) continue;
+          const before = orig.slice(0, m.index);
+          const matchTxt = m[0];
+          const after = orig.slice(m.index + matchTxt.length);
+          const frag = document.createDocumentFragment();
+          if (before) frag.appendChild(document.createTextNode(before));
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'lux-term';
+          btn.setAttribute('data-info-key', key);
+          btn.title = 'Click to explain: ' + ((EXPLAINERS[key] && EXPLAINERS[key].title) || matchTxt);
+          btn.textContent = matchTxt;
+          frag.appendChild(btn);
+          if (after) frag.appendChild(document.createTextNode(after));
+          tn.parentNode.replaceChild(frag, tn);
+          break;
+        }
+      });
+    });
+  }
 
   function attachInfoButtons(root) {
     if (!root) return;
-    const nodes = root.querySelectorAll('h2, h3, .kwi-eyebrow, .kwi-card-title');
+    const nodes = root.querySelectorAll('h2, h3, .kwi-eyebrow, .kwi-card-title, .ka-ml, .kr-tl, label, .flex.justify-between.text-xs > span');
     nodes.forEach(el => {
       if (el.dataset.luxInfoAttached) return;
       if (el.querySelector('.lux-info-btn')) { el.dataset.luxInfoAttached = '1'; return; }
+      if (el.closest('button, a, #lux-popover, #lux-info-modal')) return;
       const txt = (el.textContent || '').trim();
       if (!txt) return;
       for (let i = 0; i < HEADING_RULES.length; i++) {
@@ -867,6 +1202,7 @@
         }
       }
     });
+    linkInlineTerms(root);
   }
 
   /* ========================================================================

@@ -1133,6 +1133,140 @@ input[type="range"].kwi-slider::-moz-range-thumb {
   font-size: 0.66rem;
 }
 
+/* Clickable Inline Terminology (e.g., IQR, BCR, FAR, Tsubo, UCA, Z-Score) */
+.lux-term {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--lux-gold);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: color 120ms ease, background 120ms ease;
+}
+
+.lux-term:hover,
+.lux-term:focus-visible {
+  color: var(--lux-gold);
+  background: var(--lux-gold-soft);
+  outline: none;
+}
+
+/* Compact Anchored Explanation Popover */
+.lux-popover {
+  position: fixed;
+  z-index: 260;
+  width: 320px;
+  max-width: calc(100vw - 24px);
+  background: var(--kwi-surface);
+  color: var(--kwi-ink);
+  border: 1px solid var(--lux-gold-border);
+  border-top: 2.5px solid var(--lux-gold);
+  border-radius: 8px;
+  box-shadow: var(--kwi-shadow-lg);
+  padding: 0.8rem 0.95rem 0.85rem;
+  opacity: 0;
+  transform: translateY(4px) scale(0.98);
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.lux-popover.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.lux-pop-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.lux-pop-cat {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--lux-gold);
+}
+
+.lux-pop-h {
+  margin: 0.08rem 0 0;
+  font-family: var(--kwi-font-serif);
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.18;
+  color: var(--kwi-ink);
+}
+
+.lux-pop-x {
+  background: transparent;
+  border: 0;
+  color: var(--kwi-ink-muted);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0.1rem 0.25rem;
+  border-radius: 4px;
+}
+
+.lux-pop-x:hover {
+  color: var(--kwi-ink);
+  background: var(--kwi-surface-subtle);
+}
+
+.lux-pop-p {
+  margin: 0;
+  font-size: 0.79rem;
+  line-height: 1.52;
+  color: var(--kwi-ink-secondary);
+}
+
+.lux-pop-ex {
+  margin-top: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  background: var(--kwi-surface-subtle);
+  border-left: 2.5px solid var(--lux-gold);
+  border-radius: 4px;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--kwi-ink-secondary);
+}
+
+.lux-pop-foot {
+  margin-top: 0.55rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--kwi-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.lux-pop-more {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--lux-gold);
+  cursor: pointer;
+}
+
+.lux-pop-more:hover {
+  text-decoration: underline;
+}
+
 /* ==========================================================================
    24-Tower Private Office Architectural & Lifestyle Dossier
    ========================================================================== */
