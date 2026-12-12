@@ -3122,7 +3122,8 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
     const kpis=isT?[['Median Rate',F().psqm(ent.medRecent),`IQR ${F().psqm(ent.p25)}\u2013${F().psqm(ent.p75)}`],['70 m\u00b2 Ticket',F().money(ent.medRecent*70),`~${F().num(ent.fee)} JPY/m\u00b2 HOA`],['10Y Gain',F().signedDelta(ent.gain10y),`YoY ${F().signedDelta(ent.yoy)}`],['MLIT Volume',F().num(ent.count),`Yield ${F().pct(ent.yield)}`]]:[['Median Land',F().ptsubo(ent.medTsubo),F().psqm(ent.medSqm)],['Typical Lot',F().money(ent.medTotalM*100),`${F().num(ent.medArea)} m\u00b2 median`],['10Y Gain',F().signedDelta(ent.gain10y),`${ent.narrowRoadPct}% <4m rd`],['Envelope',`BCR ${ent.medBcr}% / FAR ${ent.medFar}%`,`${ent.ucaPct}% UCA`]];
     const pts=Object.keys(ent.curve||{}).map(y=>({x:+y,y:+ent.curve[y]})).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
     const sp=KWI.ui.buildProportionalLineSvg({id:'atlas-insp-spark',width:360,height:122,pad:{t:10,r:12,b:22,l:82},showLegend:false,yTicks:3,hitRadius:14,ariaLabel:`${ent.name} 10Y trend`,yFormat:v=>isT?F().psqm(v):F().ptsubo(v),series:[{id:'s',label:ent.name,color:`var(--kwi-${bc})`,points:pts}]});
-    const ctx=isT?`<div class="ka-ctx"><strong>Transit:</strong> ${esc(ent.station)} (${esc(ent.walk)} min)<br>${esc(ent.note)}</div>`:`<div class="ka-ctx"><strong>Commute:</strong> ${esc(ent.commute)}<br><strong>Profile:</strong> ${esc(ent.vibe)}<br><strong>Hazard:</strong> ${esc(ent.hazard)}${ent.oceanPockets&&ent.oceanPockets.length?`<div class="ka-pk">${ent.oceanPockets.slice(0,4).map(pk=>btn('kwi-pill',`data-ap="${esc(pk)}"`,esc(pk)+' \u2192')).join('')}</div>`:''}</div>`;
+    const tp = isT && KWI.towerProfiles ? KWI.towerProfiles[ent.id] : null;
+    const ctx=isT?`<div class="ka-ctx"><strong>Transit:</strong> ${esc(ent.station)} (${esc(ent.walk)} min)${tp?`<br><strong>Developer:</strong> ${esc(tp.developer)}<br><strong>Engineering:</strong> ${esc(tp.structure)} \u00b7 ${esc(tp.tenure)} \u00b7 ${esc(tp.heightM)}m<br><strong>Signature Amenities:</strong> ${esc(tp.amenities.slice(0,4).join(' \u00b7 '))}`:''}<br>${esc(ent.note)}</div>`:`<div class="ka-ctx"><strong>Commute:</strong> ${esc(ent.commute)}<br><strong>Profile:</strong> ${esc(ent.vibe)}<br><strong>Hazard:</strong> ${esc(ent.hazard)}${ent.oceanPockets&&ent.oceanPockets.length?`<div class="ka-pk">${ent.oceanPockets.slice(0,4).map(pk=>btn('kwi-pill',`data-ap="${esc(pk)}"`,esc(pk)+' \u2192')).join('')}</div>`:''}</div>`;
     const photo=KWI.media?KWI.media.getEntityPhoto(sel.type,ent):'assets/images/hero_tokyo_bay_dusk.jpg';
     el.innerHTML=`<div class="lux-insp-photo"><img src="${esc(photo)}" alt="${esc(ent.name)}" /><div class="lux-insp-photo-overlay"><div>${bdg(bc,isT?'Wangan Tower':esc(ent.region+' Coast'))}<div class="lux-insp-photo-caption">${esc(ent.name)}</div></div>${btn('kwi-btn kwi-btn-compact'+(sv?' is-active':''),`data-testid="atlas-inspector-watchlist" aria-pressed="${sv}" style="background:rgba(10,18,28,0.72);color:#FAF8F4;border-color:rgba(210,176,120,0.5);backdrop-filter:blur(6px);"`,sv?'\u2605 Saved':'\u2606 Watchlist')}</div></div><div class="ka-sb" style="margin-bottom:.42rem"><div class="kwi-eyebrow">Private Dossier Inspector</div><span class="ka-sub">${esc(sub)}</span></div><select id="atlas-entity-select" class="kwi-select" aria-label="Select entity" style="margin-bottom:.52rem"><optgroup label="Wangan Towers (24)">${(t1.towers||[]).map(t=>`<option value="tower:${esc(t.id)}"${cur==='tower:'+t.id?' selected':''}>${esc(t.name+' ('+cap(t.area)+')')}</option>`).join('')}</optgroup><optgroup label="Coastal Cities (11)">${(t1.coastalCities||[]).map(c=>`<option value="city:${esc(c.code)}"${cur==='city:'+c.code?' selected':''}>${esc(c.name+' ('+c.region+')')}</option>`).join('')}</optgroup></select><div class="ka-ik tabular-nums">${kpis.map(k=>`<div class="ka-m"><div class="ka-ml">${k[0]}</div><div class="ka-mv">${esc(k[1])}</div><div class="ka-ms">${esc(k[2])}</div></div>`).join('')}</div><div class="kwi-eyebrow">10-Year MLIT Median Trajectory</div><div id="atlas-spark-host">${sp.html}</div>${ctx}<div class="ka-rw" style="margin-top:.55rem">${btn('kwi-btn kwi-btn-primary','data-testid="atlas-inspector-drilldown" style="flex:1"','Full Dossier \u2192')}${btn('kwi-btn','data-testid="atlas-inspector-arbitrage" style="flex:1"','Equity Swap \u2192')}</div>`;
     sp.bind(el.querySelector('#atlas-spark-host'));
@@ -3390,6 +3391,8 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
           </div>
         </div>
       </section>
+
+      ${ui.scope === 'tower' && tower && KWI.renderTowerDossier ? KWI.renderTowerDossier(tower) : ''}
 
       <section class="kwi-card">
         <div class="kwi-card-header">
@@ -5334,5 +5337,6 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
 })(window);
   </script>
   <script src="assets/luxury.js"></script>
+  <script src="assets/dossier_and_info.js"></script>
 </body>
 </html>
