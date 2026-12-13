@@ -198,22 +198,32 @@ def fetch_verified_plan_img(url: str, is_coastal: bool = False) -> str:
     return ""
 
 
-def enrich_floor_plans(out: dict):
-    """Fetch verified 間取り図 / 区画図 images concurrently across all scraped listings."""
+def enrich_floor_plans(out: dict, prev_plan_cache: dict = None):
+    """Fetch verified 間取り図 / 区画図 images concurrently across all scraped listings (reusing cached URLs)."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
+    cache = prev_plan_cache or {}
     tasks = []
+    cached_hits = 0
     for tid, items in out["towers"].items():
         for it in items:
-            tasks.append((it, False))
+            if it["url"] in cache:
+                it["planImg"] = cache[it["url"]]
+                cached_hits += 1
+            else:
+                tasks.append((it, False))
     for code, items in out["coastal"].items():
         for it in items:
-            tasks.append((it, True))
+            if it["url"] in cache:
+                it["planImg"] = cache[it["url"]]
+                cached_hits += 1
+            else:
+                tasks.append((it, True))
 
     found_t = 0
     found_c = 0
-    print(f"Verifying exact floor plans / plot maps across {len(tasks)} detail pages...")
-    with ThreadPoolExecutor(max_workers=8) as ex:
+    print(f"Verifying exact floor plans / plot maps: {len(tasks)} new detail pages ({cached_hits} reused from cache)...")
+    with ThreadPoolExecutor(max_workers=12) as ex:
         fut_map = {ex.submit(fetch_verified_plan_img, it["url"], is_c): (it, is_c) for it, is_c in tasks}
         for fut in as_completed(fut_map):
             it, is_c = fut_map[fut]
@@ -222,134 +232,169 @@ def enrich_floor_plans(out: dict):
             except Exception:
                 plan_u = ""
             it["planImg"] = plan_u
-            if plan_u:
-                if is_c:
-                    found_c += 1
-                else:
-                    found_t += 1
-                # Ensure main photo is NOT the floor plan if another photo exists
-                imgs = it.get("imgs") or []
-                base_plan = plan_u.split("&w=")[0]
-                non_plan = [u for u in imgs if u.split("&w=")[0] != base_plan]
-                if non_plan:
-                    it["img"] = non_plan[0]
-                if not any(u.split("&w=")[0] == base_plan for u in imgs):
-                    imgs.append(plan_u)
-                    it["imgs"] = imgs
-    print(f"Verified floor plans: {found_t} condo 間取り図, {found_c} coastal 区画図/plot maps.")
+
+    # Post-process all items (cached + freshly fetched)
+    for is_c, bucket in ((False, out["towers"]), (True, out["coastal"])):
+        for items in bucket.values():
+            for it in items:
+                plan_u = it.get("planImg") or ""
+                if plan_u:
+                    if is_c:
+                        found_c += 1
+                    else:
+                        found_t += 1
+                    imgs = it.get("imgs") or []
+                    base_plan = plan_u.split("&w=")[0]
+                    non_plan = [u for u in imgs if u.split("&w=")[0] != base_plan]
+                    if non_plan:
+                        it["img"] = non_plan[0]
+                    if not any(u.split("&w=")[0] == base_plan for u in imgs):
+                        imgs.append(plan_u)
+                        it["imgs"] = imgs
+    print(f"Verified floor plans total: {found_t} condo 間取り図, {found_c} coastal 区画図/plot maps.")
 
 
-def scrape_tower(tid: str, jp_query: str, match_token: str, max_items: int = 12):
+def scrape_tower(tid: str, jp_query: str, match_token: str, max_pages: int = 6):
     import unicodedata
-    url = "https://suumo.jp/jj/bukken/ichiran/JJ010FJ001/?ar=030&bs=011&fw=" + urllib.parse.quote(jp_query)
-    cards = parse_suumo_cards(fetch_html(url))
     seen = set()
     results = []
     tok_norm = unicodedata.normalize("NFKC", match_token).lower().replace("・", "").replace(" ", "")
 
-    for c in cards:
-        f = c["fields"]
-        bname = f.get("物件名", "")
-        combined = unicodedata.normalize("NFKC", bname + " " + c["title"]).lower().replace("・", "").replace(" ", "")
-        if tok_norm and tok_norm not in combined:
-            continue
-        price_man = parse_price_man(f.get("販売価格", ""))
-        area_sqm = parse_area_sqm(f.get("専有面積", ""))
-        if not price_man or not area_sqm or area_sqm < 15:
-            continue
-        layout = f.get("間取り", "—").strip() or "—"
-        dedup_key = (round(price_man), round(area_sqm, 1), layout)
-        if dedup_key in seen:
-            continue
-        seen.add(dedup_key)
-
-        psqm = round(price_man / area_sqm, 1)
-        results.append({
-            "title": c["title"][:90],
-            "building": bname[:60],
-            "priceMan": price_man,
-            "areaSqm": area_sqm,
-            "psqm": psqm,
-            "layout": layout,
-            "floor": parse_floor(c["title"], f),
-            "station": f.get("沿線・駅", "")[:55],
-            "built": f.get("築年月", "")[:20],
-            "img": c.get("img", ""),
-            "img2": c.get("img2", ""),
-            "planImg": "",
-            "imgs": c.get("imgs", []),
-            "source": "SUUMO",
-            "url": c["url"],
-        })
-        if len(results) >= max_items:
+    for page in range(1, max_pages + 1):
+        url = (
+            f"https://suumo.jp/jj/bukken/ichiran/JJ010FJ001/?ar=030&bs=011&pc=100&page={page}&fw="
+            + urllib.parse.quote(jp_query)
+        )
+        cards = parse_suumo_cards(fetch_html(url))
+        if not cards:
             break
+        for c in cards:
+            f = c["fields"]
+            bname = f.get("物件名", "")
+            combined = unicodedata.normalize("NFKC", bname + " " + c["title"]).lower().replace("・", "").replace(" ", "")
+            if tok_norm and tok_norm not in combined:
+                continue
+            price_man = parse_price_man(f.get("販売価格", ""))
+            area_sqm = parse_area_sqm(f.get("専有面積", ""))
+            if not price_man or not area_sqm or area_sqm < 15:
+                continue
+            layout = f.get("間取り", "—").strip() or "—"
+            dedup_key = (round(price_man), round(area_sqm, 1), layout)
+            if dedup_key in seen:
+                continue
+            seen.add(dedup_key)
+
+            psqm = round(price_man / area_sqm, 1)
+            results.append({
+                "title": c["title"][:90],
+                "building": bname[:60],
+                "priceMan": price_man,
+                "areaSqm": area_sqm,
+                "psqm": psqm,
+                "layout": layout,
+                "floor": parse_floor(c["title"], f),
+                "station": f.get("沿線・駅", "")[:55],
+                "built": f.get("築年月", "")[:20],
+                "img": c.get("img", ""),
+                "img2": c.get("img2", ""),
+                "planImg": "",
+                "imgs": c.get("imgs", []),
+                "source": "SUUMO",
+                "url": c["url"],
+            })
+        if len(cards) < 100:
+            break
+        time.sleep(0.25)
+
     results.sort(key=lambda x: x["psqm"])
     return results
 
 
-def scrape_coastal_city(code: str, land_url: str, jp_city: str, max_items: int = 12):
-    cards = parse_suumo_cards(fetch_html(land_url))
+def scrape_coastal_city(code: str, land_url: str, jp_city: str, max_pages: int = 3):
     seen = set()
     results = []
 
-    for c in cards:
-        f = c["fields"]
-        addr = f.get("所在地", "")
-        # Filter county pages (e.g. Miura-gun -> Hayama, Chosei-gun -> Ichinomiya, Isumi-gun -> Onjuku)
-        if jp_city and jp_city not in addr:
-            continue
-        price_man = parse_price_man(f.get("販売価格", ""))
-        area_sqm = parse_area_sqm(f.get("土地面積", ""))
-        if not price_man or not area_sqm or area_sqm < 30:
-            continue
-        dedup_key = (round(price_man), round(area_sqm), addr[:25])
-        if dedup_key in seen:
-            continue
-        seen.add(dedup_key)
-
-        area_tsubo = round(area_sqm / TSUBO_SQM, 1)
-        ptsubo = round(price_man / area_tsubo, 1) if area_tsubo > 0 else 0
-        results.append({
-            "title": c["title"][:90],
-            "address": addr[:60],
-            "priceMan": price_man,
-            "areaSqm": area_sqm,
-            "areaTsubo": area_tsubo,
-            "ptsubo": ptsubo,
-            "zoning": f.get("建ぺい率・容積率", "")[:45],
-            "station": f.get("沿線・駅", "")[:55],
-            "img": c.get("img", ""),
-            "img2": c.get("img2", ""),
-            "planImg": "",
-            "imgs": c.get("imgs", []),
-            "source": "SUUMO",
-            "url": c["url"],
-        })
-        if len(results) >= max_items:
+    for page in range(1, max_pages + 1):
+        sep = "&" if "?" in land_url else "?"
+        url = f"{land_url}{sep}pc=100&page={page}"
+        cards = parse_suumo_cards(fetch_html(url))
+        if not cards:
             break
+        for c in cards:
+            f = c["fields"]
+            addr = f.get("所在地", "")
+            # Filter county pages (e.g. Miura-gun -> Hayama, Chosei-gun -> Ichinomiya, Isumi-gun -> Onjuku)
+            if jp_city and jp_city not in addr:
+                continue
+            price_man = parse_price_man(f.get("販売価格", ""))
+            area_sqm = parse_area_sqm(f.get("土地面積", ""))
+            if not price_man or not area_sqm or area_sqm < 30:
+                continue
+            dedup_key = (round(price_man), round(area_sqm), addr[:25])
+            if dedup_key in seen:
+                continue
+            seen.add(dedup_key)
+
+            area_tsubo = round(area_sqm / TSUBO_SQM, 1)
+            ptsubo = round(price_man / area_tsubo, 1) if area_tsubo > 0 else 0
+            results.append({
+                "title": c["title"][:90],
+                "address": addr[:60],
+                "priceMan": price_man,
+                "areaSqm": area_sqm,
+                "areaTsubo": area_tsubo,
+                "ptsubo": ptsubo,
+                "zoning": f.get("建ぺい率・容積率", "")[:45],
+                "station": f.get("沿線・駅", "")[:55],
+                "img": c.get("img", ""),
+                "img2": c.get("img2", ""),
+                "planImg": "",
+                "imgs": c.get("imgs", []),
+                "source": "SUUMO",
+                "url": c["url"],
+            })
+        if len(cards) < 100:
+            break
+        time.sleep(0.25)
+
     results.sort(key=lambda x: x["ptsubo"])
     return results
 
 
 def main():
     now_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    out_path = os.path.join("data", "live_listings.json")
+
+    # Load previous floor-plan verification cache so unchanged listings don't re-hit detail pages
+    prev_plan_cache = {}
+    if os.path.exists(out_path):
+        try:
+            prev = json.load(open(out_path, encoding="utf-8"))
+            for sec in ("towers", "coastal"):
+                for arr in (prev.get(sec) or {}).values():
+                    for it in arr:
+                        if it.get("url") and "planImg" in it:
+                            prev_plan_cache[it["url"]] = it["planImg"]
+        except Exception:
+            pass
+
     out = {
         "updatedAt": now_utc,
-        "source": "SUUMO (Public For-Sale Listings)",
+        "source": "SUUMO (Public For-Sale Listings — Full Inventory)",
         "towers": {},
         "coastal": {},
         "stats": {"towerListings": 0, "coastalListings": 0, "towersWithListings": 0, "citiesWithListings": 0},
     }
 
-    print(f"[{now_utc}] Starting Kanto Waterfront live listings scrape...")
+    print(f"[{now_utc}] Starting FULL Kanto Waterfront live listings scrape (all pages, no cap)...")
     for tid, (jp_q, tok) in TOWER_QUERIES.items():
         items = scrape_tower(tid, jp_q, tok)
         out["towers"][tid] = items
         out["stats"]["towerListings"] += len(items)
         if items:
             out["stats"]["towersWithListings"] += 1
-        print(f"  Tower {tid:24s}: {len(items):2d} unique listings")
-        time.sleep(0.35)
+        print(f"  Tower {tid:24s}: {len(items):3d} unique listings")
+        time.sleep(0.3)
 
     for code, (lurl, jp_city) in CITY_LAND_QUERIES.items():
         items = scrape_coastal_city(code, lurl, jp_city)
@@ -357,13 +402,12 @@ def main():
         out["stats"]["coastalListings"] += len(items)
         if items:
             out["stats"]["citiesWithListings"] += 1
-        print(f"  Coast {code} ({jp_city:6s})     : {len(items):2d} unique land listings")
-        time.sleep(0.35)
+        print(f"  Coast {code} ({jp_city:6s})     : {len(items):3d} unique land listings")
+        time.sleep(0.3)
 
-    enrich_floor_plans(out)
+    enrich_floor_plans(out, prev_plan_cache)
 
     os.makedirs("data", exist_ok=True)
-    out_path = os.path.join("data", "live_listings.json")
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     print(f"Saved {out_path} ({os.path.getsize(out_path):,} bytes) | "

@@ -321,42 +321,153 @@
     });
   }
 
+  const showAllState = { tower: false, coastal: false };
+  let activePollTimer = null;
+
+  function setSyncBtnState(text, isBusy) {
+    const btn = document.getElementById('kwi-sync-btn');
+    if (!btn) return;
+    btn.textContent = text;
+    btn.disabled = Boolean(isBusy);
+    btn.style.opacity = isBusy ? '0.8' : '1';
+  }
+
+  function startWorkflowPoller(tok, statusEl) {
+    if (activePollTimer) clearInterval(activePollTimer);
+    const startedAt = Date.now();
+    const ghActionsUrl = `https://github.com/${REPO_OWNER}/${REPO_NAME}/actions/workflows/${WORKFLOW_FILE}`;
+
+    activePollTimer = setInterval(async () => {
+      const elapsed = Math.round((Date.now() - startedAt) / 1000);
+      setSyncBtnState(`↻ Syncing (${elapsed}s)…`, true);
+      try {
+        const res = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/actions/workflows/${WORKFLOW_FILE}/runs?per_page=1`, {
+          headers: { Authorization: `Bearer ${tok}`, Accept: 'application/vnd.github+json' },
+        });
+        if (!res.ok) return;
+        const j = await res.json();
+        const run = j.workflow_runs && j.workflow_runs[0];
+        if (!run) return;
+        const st = run.status;
+        const conc = run.conclusion;
+        if (statusEl && statusEl.isConnected) {
+          statusEl.innerHTML = `<span style="color:var(--lux-gold,#B08D57);font-weight:600;">↻ Cloud scrape ${esc(st)} (${elapsed}s)…</span> <a class="kwi-link" href="${esc(run.html_url || ghActionsUrl)}" target="_blank" rel="noopener noreferrer">View log ↗</a>`;
+        }
+        if (st === 'completed') {
+          clearInterval(activePollTimer);
+          activePollTimer = null;
+          if (conc === 'success') {
+            setSyncBtnState('✓ Synced!', false);
+            if (statusEl && statusEl.isConnected) {
+              statusEl.innerHTML = `<span style="color:var(--kwi-alpha);font-weight:700;">✓ Fresh scrape complete!</span> Waiting ~15s for GitHub Pages CDN, then auto-reloading…`;
+            }
+            setTimeout(async () => {
+              await loadListings(true);
+              mountActiveTab();
+              if (KWI.dealAlerts && KWI.dealAlerts.refresh) KWI.dealAlerts.refresh();
+              setSyncBtnState('↻ Sync Data', false);
+            }, 15000);
+          } else {
+            setSyncBtnState('↻ Sync Data', false);
+            if (statusEl && statusEl.isConnected) {
+              statusEl.innerHTML = `<span style="color:var(--kwi-risk);">Workflow finished with status: ${esc(conc || 'unknown')}</span> · <a class="kwi-link" href="${esc(run.html_url || ghActionsUrl)}" target="_blank" rel="noopener noreferrer">Inspect run ↗</a>`;
+            }
+          }
+        }
+      } catch (_) {}
+      if (elapsed > 300) {
+        clearInterval(activePollTimer);
+        activePollTimer = null;
+        setSyncBtnState('↻ Sync Data', false);
+      }
+    }, 5000);
+  }
+
+  async function dispatchScrape(tok, statusEl) {
+    const ghActionsUrl = `https://github.com/${REPO_OWNER}/${REPO_NAME}/actions/workflows/${WORKFLOW_FILE}`;
+    setSyncBtnState('↻ Starting…', true);
+    if (statusEl) statusEl.textContent = 'Dispatching GitHub Actions scrape workflow…';
+    try {
+      const res = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/actions/workflows/${WORKFLOW_FILE}/dispatches`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${tok}`,
+          Accept: 'application/vnd.github+json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ref: 'main' }),
+      });
+      if (res.status === 204) {
+        if (statusEl) {
+          statusEl.innerHTML = `<span style="color:var(--kwi-alpha);font-weight:600;">✓ Scrape workflow started!</span> Polling live status every 5s… <a class="kwi-link" href="${ghActionsUrl}" target="_blank" rel="noopener noreferrer">View live run ↗</a>`;
+        }
+        startWorkflowPoller(tok, statusEl);
+        return true;
+      }
+      const j = await res.json().catch(() => ({}));
+      setSyncBtnState('↻ Sync Data', false);
+      if (statusEl) {
+        statusEl.innerHTML = `<span style="color:var(--kwi-risk);">GitHub API returned ${res.status}: ${esc(j.message || 'Check token permissions (needs Actions: Read & Write)')}</span>`;
+      }
+      return false;
+    } catch (err) {
+      setSyncBtnState('↻ Sync Data', false);
+      if (statusEl) statusEl.innerHTML = `<span style="color:var(--kwi-risk);">Network error: ${esc(err.message)}</span>`;
+      return false;
+    }
+  }
+
   function openRefreshModal() {
     const existing = document.getElementById('kwi-refresh-modal');
     if (existing) existing.remove();
 
     const savedTok = (() => { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (_) { return ''; } })();
     const ghActionsUrl = `https://github.com/${REPO_OWNER}/${REPO_NAME}/actions/workflows/${WORKFLOW_FILE}`;
+    const ghNewTokenUrl = `https://github.com/settings/personal-access-tokens/new?name=Kanto+Waterfront+Sync&description=1-tap+live+listings+refresh`;
     const fresh = getFreshnessInfo(listingsData && listingsData.updatedAt);
+    const totalCount = ((listingsData && listingsData.stats && listingsData.stats.towerListings) || 0) +
+      ((listingsData && listingsData.stats && listingsData.stats.coastalListings) || 0);
 
     const bg = document.createElement('div');
     bg.id = 'kwi-refresh-modal';
     bg.className = 'll-modal-bg';
+    bg.setAttribute('data-testid', 'sync-data-modal');
     bg.innerHTML =
-      `<div class="ll-modal" role="dialog" aria-modal="true" aria-label="Refresh Live Listings">` +
+      `<div class="ll-modal" role="dialog" aria-modal="true" aria-label="Pull Fresh Listings Data">` +
         `<div class="flex items-start justify-between gap-3 mb-3">` +
-          `<div><div class="kwi-eyebrow">Weekly + On-Demand Scraper</div><h3 class="kwi-card-title" style="margin:0;">Refresh Open Listings</h3></div>` +
+          `<div><div class="kwi-eyebrow">Weekly + 1-Tap On-Demand Cloud Scraper</div><h3 class="kwi-card-title" style="margin:0;">Pull Fresh Open Listings</h3></div>` +
           `<button type="button" class="kwi-btn kwi-btn-compact" data-ll-close="1">✕</button>` +
         `</div>` +
-        `<div class="mb-3 flex items-center gap-2 text-xs">` +
-          `<span class="ll-fresh-pill"><span class="ll-dot ${fresh.dot}"></span>${esc(fresh.label)} · Updated ${esc(fresh.ageLabel)} (${esc(fresh.detail)})</span>` +
+        `<div class="mb-3 flex flex-wrap items-center gap-2 text-xs">` +
+          `<span class="ll-fresh-pill"><span class="ll-dot ${fresh.dot}"></span>${esc(fresh.label)} · ${esc(fresh.ageLabel)} (${esc(fresh.detail)})</span>` +
+          `<span class="kwi-badge kwi-badge-wangan tabular-nums">${totalCount} live listings</span>` +
         `</div>` +
-        `<p class="text-xs mb-3" style="color:var(--kwi-ink-muted);line-height:1.5;">Listings auto-refresh every <strong>Monday 06:00 JST</strong> via GitHub Actions. You can also <strong>pull down from the top of the page</strong> anytime to reload the newest snapshot, or trigger a fresh scrape below.</p>` +
         `<div class="p-3 rounded-lg mb-3" style="background:var(--kwi-surface-2,rgba(176,141,87,0.06));border:1px solid var(--kwi-border);">` +
-          `<div class="text-xs font-semibold mb-1.5">Option 1 — Trigger GitHub Actions Scrape Now (1-Click)</div>` +
-          `<input id="ll-gh-token" type="password" class="kwi-input w-full mb-2" placeholder="Optional GitHub PAT (actions:write, saved only in this browser)" value="${esc(savedTok)}" />` +
+          `<div class="flex items-center justify-between gap-2 mb-1.5">` +
+            `<span class="text-xs font-semibold">${savedTok ? '✓ 1-Tap Cloud Sync Connected' : '1-Tap Cloud Pull (One-Time 30s Setup)'}</span>` +
+            `<a class="text-xs kwi-link" href="${ghNewTokenUrl}" target="_blank" rel="noopener noreferrer">Create GitHub Token ↗</a>` +
+          `</div>` +
+          (!savedTok
+            ? `<ol class="text-xs mb-2 pl-4" style="color:var(--kwi-ink-muted);line-height:1.45;list-style:decimal;">` +
+                `<li>Click <strong>Create GitHub Token ↗</strong> above</li>` +
+                `<li>Select <strong>Only select repositories → jpn-realestate-analysis</strong> &amp; set <strong>Actions: Read and write</strong></li>` +
+                `<li>Paste token once below (saved only in your browser) — every future tap runs the live scraper automatically!</li>` +
+              `</ol>`
+            : '') +
+          `<input id="ll-gh-token" type="password" class="kwi-input w-full mb-2" placeholder="Paste fine-grained GitHub PAT (saved locally in this browser)" value="${esc(savedTok)}" />` +
           `<div class="flex flex-wrap gap-2">` +
-            `<button type="button" class="kwi-btn kwi-btn-primary kwi-btn-compact" id="ll-trigger-gh">Run On-Demand Scrape Now ↻</button>` +
-            `<a class="kwi-btn kwi-btn-compact" href="${ghActionsUrl}" target="_blank" rel="noopener noreferrer">Open GitHub Actions ↗</a>` +
+            `<button type="button" class="kwi-btn kwi-btn-primary kwi-btn-compact" id="ll-trigger-gh" data-testid="trigger-live-scrape-btn">↻ Start Live Data Pull Now</button>` +
+            `<a class="kwi-btn kwi-btn-compact" href="${ghActionsUrl}" target="_blank" rel="noopener noreferrer">Run on GitHub (No Token) ↗</a>` +
           `</div>` +
           `<div id="ll-gh-status" class="text-xs mt-2" style="color:var(--kwi-ink-muted);"></div>` +
         `</div>` +
         `<div class="p-3 rounded-lg" style="background:var(--kwi-surface-2,rgba(176,141,87,0.06));border:1px solid var(--kwi-border);">` +
-          `<div class="text-xs font-semibold mb-1.5">Option 2 — Reload Snapshot / Import Local JSON</div>` +
+          `<div class="text-xs font-semibold mb-1.5">Reload Latest Snapshot / Local Import</div>` +
           `<div class="flex flex-wrap gap-2 items-center">` +
             `<button type="button" class="kwi-btn kwi-btn-compact" id="ll-reload-json">Reload Latest JSON ↻</button>` +
             `<label class="kwi-btn kwi-btn-compact" style="cursor:pointer;">Load Local live_listings.json<input id="ll-file-input" type="file" accept=".json" style="display:none;" /></label>` +
           `</div>` +
+          `<div class="text-xs mt-2" style="color:var(--kwi-ink-muted);">Auto-runs weekly every <strong>Monday 06:00 JST</strong>. Pull down from the top of the page anytime to reload.</div>` +
         `</div>` +
       `</div>`;
     document.body.appendChild(bg);
@@ -367,36 +478,18 @@
     bg.querySelector('#ll-trigger-gh').addEventListener('click', async () => {
       const tok = bg.querySelector('#ll-gh-token').value.trim();
       if (!tok) {
-        statusEl.innerHTML = `No token entered — <a class="kwi-link" href="${ghActionsUrl}" target="_blank" rel="noopener noreferrer">click here to run manually on GitHub Actions ↗</a>, or paste a fine-grained PAT with <code>actions:write</code>.`;
+        statusEl.innerHTML = `No token saved yet — <a class="kwi-link" href="${ghActionsUrl}" target="_blank" rel="noopener noreferrer">click here to run in 1 tap on GitHub Actions ↗</a>, or click <strong>Create GitHub Token ↗</strong> above for in-app 1-tap sync.`;
         return;
       }
       try { localStorage.setItem(TOKEN_KEY, tok); } catch (_) {}
-      statusEl.textContent = 'Dispatching GitHub Actions scrape workflow…';
-      try {
-        const res = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/actions/workflows/${WORKFLOW_FILE}/dispatches`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${tok}`,
-            Accept: 'application/vnd.github+json',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ ref: 'main' }),
-        });
-        if (res.status === 204) {
-          statusEl.innerHTML = `<span style="color:var(--kwi-alpha);font-weight:600;">✓ Scrape workflow started!</span> Takes ~45–60s to update GitHub Pages — then pull down to refresh. <a class="kwi-link" href="${ghActionsUrl}" target="_blank" rel="noopener noreferrer">View live run ↗</a>`;
-        } else {
-          const j = await res.json().catch(() => ({}));
-          statusEl.innerHTML = `<span style="color:var(--kwi-risk);">GitHub API returned ${res.status}: ${esc(j.message || 'Check token permissions (needs Actions: Write)')}</span>`;
-        }
-      } catch (err) {
-        statusEl.innerHTML = `<span style="color:var(--kwi-risk);">Network error: ${esc(err.message)}</span>`;
-      }
+      await dispatchScrape(tok, statusEl);
     });
 
     bg.querySelector('#ll-reload-json').addEventListener('click', async () => {
       statusEl.textContent = 'Reloading data/live_listings.json…';
       await loadListings(true);
       mountActiveTab();
+      if (KWI.dealAlerts && KWI.dealAlerts.refresh) KWI.dealAlerts.refresh();
       bg.remove();
     });
 
@@ -418,6 +511,29 @@
       };
       reader.readAsText(f);
     });
+  }
+
+  function injectSyncButton() {
+    if (document.getElementById('kwi-sync-btn')) return;
+    const alertsBtn = document.getElementById('kwi-alerts-btn');
+    const wlBtn = document.querySelector('[data-testid="watchlist-trigger"]');
+    const toolbar = (alertsBtn && alertsBtn.parentNode) || (wlBtn && wlBtn.parentNode) || document.querySelector('.kwi-toolbar');
+    if (!toolbar) return;
+
+    const btn = document.createElement('button');
+    btn.id = 'kwi-sync-btn';
+    btn.type = 'button';
+    btn.className = 'kwi-btn kwi-btn-compact';
+    btn.setAttribute('data-testid', 'sync-data-btn');
+    btn.title = 'Pull fresh open listings now (weekly + on-demand)';
+    btn.textContent = '↻ Sync Data';
+    btn.addEventListener('click', openRefreshModal);
+    const anchor = alertsBtn || wlBtn;
+    if (anchor && anchor.parentNode === toolbar) {
+      toolbar.insertBefore(btn, anchor.nextSibling);
+    } else {
+      toolbar.appendChild(btn);
+    }
   }
 
   function wirePhotoFlip(hostEl) {
@@ -487,8 +603,12 @@
       ['layout-desc', 'Sort: Room Size (3LDK/4LDK first)'],
     ];
 
-    const cardsHtml = items.length
-      ? `<div class="ll-grid">${items.map((it, idx) => {
+    const PAGE_SIZE = 24;
+    const shownItems = showAllState.tower ? items : items.slice(0, PAGE_SIZE);
+    const hasMore = items.length > shownItems.length;
+
+    const cardsHtml = shownItems.length
+      ? `<div class="ll-grid">${shownItems.map((it, idx) => {
           const badge = dealBadge(it.psqm, tower.p25, tower.p75);
           const altPhoto = it.img || fallbackImg;
           const planImg = it.planImg || '';
@@ -524,7 +644,8 @@
               `</div>` +
             `</article>`
           );
-        }).join('')}</div>`
+        }).join('')}</div>` +
+        (hasMore ? `<div class="mt-3 text-center"><button type="button" class="kwi-btn kwi-btn-compact" data-ll-show-all="tower">Show All ${items.length} Active Units ↓</button></div>` : '')
       : `<div class="p-4 mt-2 rounded-lg text-xs" style="background:var(--kwi-surface-2,rgba(176,141,87,0.06));border:1px solid var(--kwi-border);color:var(--kwi-ink-muted);">No active units match this layout filter for <strong>${esc(tower.name)}</strong>. Switch layout filter to <strong>All</strong> or check the official portal breakout links below.</div>`;
 
     host.innerHTML =
@@ -561,6 +682,9 @@
     wirePhotoFlip(host);
     const refBtn = host.querySelector('[data-ll-refresh]');
     if (refBtn) refBtn.addEventListener('click', openRefreshModal);
+
+    const showAllBtn = host.querySelector('[data-ll-show-all="tower"]');
+    if (showAllBtn) showAllBtn.addEventListener('click', () => { showAllState.tower = true; renderTowerListings(rootEl); });
 
     const sortSel = host.querySelector('#ll-tower-sort');
     if (sortSel) sortSel.addEventListener('change', () => { uiState.towerSort = sortSel.value; renderTowerListings(rootEl); });
@@ -627,8 +751,12 @@
       ['size-asc', 'Sort: Lot Size Smallest → Largest'],
     ];
 
-    const cardsHtml = items.length
-      ? `<div class="ll-grid">${items.map((it, idx) => {
+    const PAGE_SIZE = 24;
+    const shownItems = showAllState.coastal ? items : items.slice(0, PAGE_SIZE);
+    const hasMore = items.length > shownItems.length;
+
+    const cardsHtml = shownItems.length
+      ? `<div class="ll-grid">${shownItems.map((it, idx) => {
           const badge = dealBadge(it.ptsubo, p25T, p75T);
           const altPhoto = it.img || fallbackImg;
           const planImg = it.planImg || '';
@@ -662,7 +790,8 @@
               `</div>` +
             `</article>`
           );
-        }).join('')}</div>`
+        }).join('')}</div>` +
+        (hasMore ? `<div class="mt-3 text-center"><button type="button" class="kwi-btn kwi-btn-compact" data-ll-show-all="coastal">Show All ${items.length} Active Lots ↓</button></div>` : '')
       : `<div class="p-4 mt-2 rounded-lg text-xs" style="background:var(--kwi-surface-2,rgba(176,141,87,0.06));border:1px solid var(--kwi-border);color:var(--kwi-ink-muted);">No active land lots matched in the latest snapshot for <strong>${esc(city.name)}</strong>. Use the official portal links below or pull down / click <strong>Refresh ↻</strong>.</div>`;
 
     host.innerHTML =
@@ -695,6 +824,9 @@
     wirePhotoFlip(host);
     const refBtn = host.querySelector('[data-ll-refresh]');
     if (refBtn) refBtn.addEventListener('click', openRefreshModal);
+
+    const showAllBtn = host.querySelector('[data-ll-show-all="coastal"]');
+    if (showAllBtn) showAllBtn.addEventListener('click', () => { showAllState.coastal = true; renderCoastalListings(rootEl); });
 
     const sortSel = host.querySelector('#ll-coastal-sort');
     if (sortSel) sortSel.addEventListener('change', () => { uiState.coastalSort = sortSel.value; renderCoastalListings(rootEl); });
@@ -814,6 +946,8 @@
   function boot() {
     injectStyles();
     initPullToRefresh();
+    injectSyncButton();
+    setTimeout(injectSyncButton, 700);
     loadListings(false).then(() => mountActiveTab());
 
     if (KWI.subscribe) {
