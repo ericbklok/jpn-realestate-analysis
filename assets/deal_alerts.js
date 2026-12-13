@@ -79,27 +79,32 @@
         position: fixed; inset: 0; z-index: 99985;
         background: rgba(9, 17, 27, 0.65); backdrop-filter: blur(5px);
         display: flex; justify-content: flex-end;
+        height: 100vh; height: 100dvh; overflow: hidden;
       }
       .da-drawer {
-        width: 100%; max-width: 560px; height: 100%;
+        width: 100%; max-width: 560px; height: 100%; max-height: 100dvh;
         background: var(--kwi-surface); color: var(--kwi-ink);
         border-left: 1px solid var(--kwi-border);
-        display: flex; flex-direction: column;
+        display: flex; flex-direction: column; overflow: hidden;
         box-shadow: -18px 0 48px rgba(0, 0, 0, 0.32);
       }
       .da-head {
+        flex-shrink: 0;
         padding: 1.1rem 1.3rem 0.85rem;
         border-bottom: 1px solid var(--kwi-border);
         display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem;
       }
       .da-tabs {
+        flex-shrink: 0;
         display: flex; gap: 0.4rem; padding: 0.65rem 1.3rem;
         border-bottom: 1px solid var(--kwi-border);
         background: var(--kwi-surface-2, rgba(176,141,87,0.04));
         flex-wrap: wrap;
       }
       .da-body {
-        flex: 1; overflow-y: auto; padding: 1rem 1.3rem 1.5rem;
+        flex: 1 1 auto; min-height: 0; overflow-y: auto;
+        -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y;
+        padding: 1rem 1.3rem 2rem;
         display: flex; flex-direction: column; gap: 0.85rem;
       }
       .da-item {
@@ -418,11 +423,22 @@
     );
   }
 
+  let gvLimit = 30;
+  let gvRegion = 'all';
+  const expandedAlerts = new Set();
+
+  function closeDrawer() {
+    const bg = document.getElementById('kwi-alerts-drawer-bg');
+    if (bg) bg.remove();
+    document.body.style.overflow = '';
+  }
+
   function renderDrawerBody(drawer) {
     const body = drawer.querySelector('.da-body');
     if (!body) return;
 
-    const gvCnt = getGreatValueDeals().length;
+    const allGv = getGreatValueDeals();
+    const gvCnt = allGv.length;
     const smCnt = getAllSavedMatches().length;
     drawer.querySelectorAll('[data-da-tab]').forEach(t => {
       t.classList.toggle('is-active', t.dataset.daTab === activeDrawerTab);
@@ -431,19 +447,39 @@
     });
 
     if (activeDrawerTab === 'value') {
-      const deals = getGreatValueDeals();
+      const deals = gvRegion === 'all' ? allGv : allGv.filter(d => d.regionKey === gvRegion);
+      const shown = deals.slice(0, gvLimit);
+      const remaining = deals.length - shown.length;
       const notifSupported = typeof Notification !== 'undefined';
       const notifGranted = notifSupported && Notification.permission === 'granted';
+      const regPills = [
+        ['all', `All (${allGv.length})`],
+        ['tokyo-bay', 'Tokyo Bay'],
+        ['yokohama', 'Yokohama'],
+        ['shonan', 'Shonan'],
+        ['chiba', 'Chiba'],
+      ];
       body.innerHTML =
-        `<div class="da-filter-card flex items-center justify-between gap-2 flex-wrap">` +
-          `<div class="text-xs" style="color:var(--kwi-ink-muted);">Showing active units &amp; coastal lots priced <strong>below MLIT P25</strong> or <strong>≥10% under closed median</strong>.</div>` +
-          (notifSupported
-            ? `<button type="button" class="kwi-btn kwi-btn-compact${notifGranted ? ' is-active' : ''}" id="da-enable-notif">${notifGranted ? '✓ Browser Alerts On' : 'Enable Browser Notifications'}</button>`
-            : '') +
+        `<div class="da-filter-card flex flex-col gap-2">` +
+          `<div class="flex items-center justify-between gap-2 flex-wrap">` +
+            `<div class="text-xs" style="color:var(--kwi-ink-muted);">Showing <strong>${shown.length} of ${deals.length}</strong> listings priced below MLIT P25 or ≥10% under median.</div>` +
+            (notifSupported
+              ? `<button type="button" class="kwi-btn kwi-btn-compact${notifGranted ? ' is-active' : ''}" id="da-enable-notif">${notifGranted ? '✓ Browser Alerts On' : 'Enable Browser Alerts'}</button>`
+              : '') +
+          `</div>` +
+          `<div class="flex flex-wrap gap-1.5">` +
+            regPills.map(p => `<button type="button" class="kwi-pill${gvRegion === p[0] ? ' is-active' : ''}" data-gv-reg="${p[0]}">${p[1]}</button>`).join('') +
+          `</div>` +
         `</div>` +
-        (deals.length
-          ? deals.slice(0, 25).map(renderListingCardHtml).join('')
-          : `<div class="text-xs p-4 text-center" style="color:var(--kwi-ink-muted);">No active listings currently below MLIT P25. Pull down to refresh or create a custom alert filter.</div>`);
+        (shown.length
+          ? shown.map(renderListingCardHtml).join('') +
+            (remaining > 0
+              ? `<div class="flex justify-center gap-2 pt-1 pb-3" style="flex-shrink:0;">` +
+                  `<button type="button" class="kwi-btn kwi-btn-compact" id="da-gv-more">Load More (+30)</button>` +
+                  `<button type="button" class="kwi-btn kwi-btn-compact kwi-btn-primary" id="da-gv-all">Show All ${deals.length} Deals ↓</button>` +
+                `</div>`
+              : '')
+          : `<div class="text-xs p-4 text-center" style="color:var(--kwi-ink-muted);">No active listings currently below MLIT P25 in this area.</div>`);
 
       const nBtn = body.querySelector('#da-enable-notif');
       if (nBtn && notifSupported) {
@@ -451,12 +487,21 @@
           Notification.requestPermission().then(() => renderDrawerBody(drawer));
         });
       }
+      body.querySelectorAll('[data-gv-reg]').forEach(p => {
+        p.addEventListener('click', () => { gvRegion = p.dataset.gvReg; gvLimit = 30; renderDrawerBody(drawer); });
+      });
+      const moreBtn = body.querySelector('#da-gv-more');
+      if (moreBtn) moreBtn.addEventListener('click', () => { gvLimit += 30; renderDrawerBody(drawer); });
+      const allBtn = body.querySelector('#da-gv-all');
+      if (allBtn) allBtn.addEventListener('click', () => { gvLimit = deals.length; renderDrawerBody(drawer); });
     } else if (activeDrawerTab === 'saved') {
       if (!savedAlerts.length) {
         body.innerHTML = `<div class="da-filter-card text-center text-xs">No saved search alerts yet. Click <strong>+ Create Alert Filter</strong> to set your room size, budget, area, and value criteria.</div>`;
       } else {
         body.innerHTML = savedAlerts.map(flt => {
           const hits = allScoredListings.filter(it => matchesFilter(it, flt));
+          const isExp = expandedAlerts.has(flt.id);
+          const shownHits = isExp ? hits : hits.slice(0, 8);
           const areaLbl = {
             'all': 'All Kanto', 'all-towers': 'All Towers (Tokyo & Yokohama)',
             'tokyo-bay': 'Tokyo Bay Wangan', 'yokohama': 'Yokohama Bay',
@@ -479,7 +524,8 @@
                 `</div>` +
               `</div>` +
               (hits.length
-                ? `<div class="flex flex-col gap-2">${hits.slice(0, 6).map(renderListingCardHtml).join('')}</div>`
+                ? `<div class="flex flex-col gap-2">${shownHits.map(renderListingCardHtml).join('')}</div>` +
+                  (hits.length > shownHits.length ? `<div class="mt-2 text-center"><button type="button" class="kwi-btn kwi-btn-compact" data-da-exp="${esc(flt.id)}">Show All ${hits.length} Matches ↓</button></div>` : '')
                 : `<div class="text-xs" style="color:var(--kwi-ink-muted);">No matching listings in current snapshot — you'll be notified when new matches arrive.</div>`) +
             `</div>`
           );
@@ -491,6 +537,12 @@
           savedAlerts = savedAlerts.filter(a => a.id !== b.dataset.daDel);
           persistSavedAlerts();
           updateBellBadge();
+          renderDrawerBody(drawer);
+        });
+      });
+      body.querySelectorAll('[data-da-exp]').forEach(b => {
+        b.addEventListener('click', () => {
+          expandedAlerts.add(b.dataset.daExp);
           renderDrawerBody(drawer);
         });
       });
@@ -579,8 +631,7 @@
     body.querySelectorAll('[data-da-nav]').forEach(btn => {
       btn.addEventListener('click', () => {
         const [kind, eid, did] = btn.dataset.daNav.split(':');
-        const bg = document.getElementById('kwi-alerts-drawer-bg');
-        if (bg) bg.remove();
+        closeDrawer();
         if (kind === 'tower') {
           KWI.navigate('wangan', { selectedTowerId: eid, selectedWanganDistrict: did || 'toyosu' });
         } else {
@@ -592,8 +643,7 @@
 
   function openDrawer(initialTab) {
     if (initialTab) activeDrawerTab = initialTab;
-    const existing = document.getElementById('kwi-alerts-drawer-bg');
-    if (existing) existing.remove();
+    closeDrawer();
 
     const gvCount = getGreatValueDeals().length;
     const smCount = getAllSavedMatches().length;
@@ -618,8 +668,9 @@
         `<div class="da-body"></div>` +
       `</aside>`;
     document.body.appendChild(bg);
+    document.body.style.overflow = 'hidden';
 
-    bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-da-close]')) bg.remove(); });
+    bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-da-close]')) closeDrawer(); });
     bg.querySelectorAll('[data-da-tab]').forEach(t => {
       t.addEventListener('click', () => {
         activeDrawerTab = t.dataset.daTab;
