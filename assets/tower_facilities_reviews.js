@@ -435,23 +435,68 @@
     return facPromise;
   }
 
-  function openPhotoZoom(url, label) {
+  function openPhotoZoom(photos, startIdx, towerName) {
     const existing = document.getElementById('kwi-fac-zoom');
     if (existing) existing.remove();
-    const hi = String(url).replace(/&w=\d+&h=\d+/, '&w=960&h=720');
+    const list = Array.isArray(photos) ? photos : [{ url: photos, label: towerName || '', jp: '' }];
+    if (!list.length) return;
+    let cur = Math.max(0, Math.min(list.length - 1, Number(startIdx) || 0));
+
+    const hiOf = (u) => String(u || '').replace(/&w=\d+&h=\d+/, '&w=960&h=720');
+    const titleOf = (p) => `${towerName ? towerName + ' — ' : ''}${p.label || ''}${p.jp ? ' (' + p.jp + ')' : ''}`;
+
     const bg = document.createElement('div');
     bg.id = 'kwi-fac-zoom';
     bg.className = 'fr-zoom-bg';
     bg.innerHTML =
-      `<div class="fr-zoom-card" role="dialog" aria-modal="true">` +
+      `<div class="fr-zoom-card" role="dialog" aria-modal="true" style="position:relative;">` +
         `<div class="flex items-center justify-between gap-2 mb-2">` +
-          `<strong class="text-sm">${esc(label)}</strong>` +
-          `<button type="button" class="kwi-btn kwi-btn-compact" data-fr-close="1">✕</button>` +
+          `<strong class="text-sm" id="fr-zoom-lbl">${esc(titleOf(list[cur]))}</strong>` +
+          `<div class="flex items-center gap-2">` +
+            (list.length > 1 ? `<span class="text-xs font-semibold" id="fr-zoom-cnt" style="color:var(--kwi-ink-muted);">${cur + 1} / ${list.length}</span>` : '') +
+            `<button type="button" class="kwi-btn kwi-btn-compact" data-fr-close="1">✕</button>` +
+          `</div>` +
         `</div>` +
-        `<img src="${esc(hi)}" alt="${esc(label)}" referrerpolicy="no-referrer" />` +
+        `<div id="fr-zoom-stage" style="position:relative;touch-action:pan-y;user-select:none;">` +
+          (list.length > 1 ? `<button type="button" data-fr-prev="1" aria-label="Previous photo" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,0.45);background:rgba(10,18,28,0.78);color:#FFF;font-size:1.35rem;cursor:pointer;z-index:2;">‹</button>` : '') +
+          `<img id="fr-zoom-img" src="${esc(hiOf(list[cur].url))}" alt="${esc(titleOf(list[cur]))}" referrerpolicy="no-referrer" />` +
+          (list.length > 1 ? `<button type="button" data-fr-next="1" aria-label="Next photo" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,0.45);background:rgba(10,18,28,0.78);color:#FFF;font-size:1.35rem;cursor:pointer;z-index:2;">›</button>` : '') +
+        `</div>` +
       `</div>`;
     document.body.appendChild(bg);
-    bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-fr-close]')) bg.remove(); });
+
+    const imgEl = bg.querySelector('#fr-zoom-img');
+    const lblEl = bg.querySelector('#fr-zoom-lbl');
+    const cntEl = bg.querySelector('#fr-zoom-cnt');
+    const show = (next) => {
+      cur = (next + list.length) % list.length;
+      imgEl.src = hiOf(list[cur].url);
+      lblEl.textContent = titleOf(list[cur]);
+      if (cntEl) cntEl.textContent = `${cur + 1} / ${list.length}`;
+    };
+    const onKey = (e) => {
+      if (!document.body.contains(bg)) { document.removeEventListener('keydown', onKey); return; }
+      if (e.key === 'ArrowRight') show(cur + 1);
+      else if (e.key === 'ArrowLeft') show(cur - 1);
+      else if (e.key === 'Escape') close();
+    };
+    const close = () => { document.removeEventListener('keydown', onKey); bg.remove(); };
+    document.addEventListener('keydown', onKey);
+    bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-fr-close]')) close(); });
+    const prev = bg.querySelector('[data-fr-prev]');
+    const next = bg.querySelector('[data-fr-next]');
+    if (prev) prev.addEventListener('click', (e) => { e.stopPropagation(); show(cur - 1); });
+    if (next) next.addEventListener('click', (e) => { e.stopPropagation(); show(cur + 1); });
+    if (list.length > 1) {
+      const stage = bg.querySelector('#fr-zoom-stage');
+      let sx = 0, sy = 0;
+      stage.addEventListener('touchstart', (e) => { if (e.touches && e.touches.length) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } }, { passive: true });
+      stage.addEventListener('touchend', (e) => {
+        if (!e.changedTouches || !e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+        if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.2) show(dx < 0 ? cur + 1 : cur - 1);
+      }, { passive: true });
+    }
   }
 
   function mountInsideDossier() {
@@ -529,8 +574,7 @@
 
     wrap.querySelectorAll('[data-fac-idx]').forEach(el => {
       el.addEventListener('click', () => {
-        const p = photos[Number(el.dataset.facIdx)];
-        if (p) openPhotoZoom(p.url, `${tower.name} — ${p.label} (${p.jp})`);
+        openPhotoZoom(photos, Number(el.dataset.facIdx), tower.name);
       });
     });
   }
@@ -540,13 +584,18 @@
     loadFacilities().then(() => mountInsideDossier());
 
     if (KWI.subscribe) {
-      KWI.subscribe(() => setTimeout(mountInsideDossier, 160));
+      KWI.subscribe(() => setTimeout(mountInsideDossier, 140));
     }
 
     const viewEl = document.getElementById('view-wangan');
     if (viewEl) {
       let timer = null;
-      const obs = new MutationObserver(() => {
+      const obs = new MutationObserver((mutations) => {
+        const allSelf = mutations.every(m => {
+          const t = m.target && m.target.nodeType === 1 ? m.target : m.target && m.target.parentElement;
+          return t && t.closest && (t.closest('#kwi-dossier-fac-rev') || t.closest('#kwi-tower-live-listings'));
+        });
+        if (allSelf) return;
         clearTimeout(timer);
         timer = setTimeout(mountInsideDossier, 140);
       });

@@ -147,7 +147,12 @@
       .ll-media-badge { position: absolute; top: 8px; right: 8px; backdrop-filter: blur(6px); box-shadow: 0 2px 8px rgba(0,0,0,0.28); }
       .ll-media-flip { position: absolute; bottom: 8px; left: 8px; padding: 0.2rem 0.54rem; font-size: 0.69rem; font-weight: 700; border-radius: 6px; border: 1px solid rgba(255,255,255,0.42); background: rgba(10, 18, 28, 0.82); color: #FAF6EE; cursor: pointer; backdrop-filter: blur(4px); }
       .ll-media-flip:hover { background: #C7A264; color: #0B1522; border-color: transparent; }
-      .ll-media-cnt { position: absolute; bottom: 8px; right: 8px; padding: 0.16rem 0.45rem; font-size: 0.67rem; font-weight: 700; border-radius: 6px; background: rgba(10, 18, 28, 0.72); color: #FAF6EE; }
+      .ll-media-cnt { position: absolute; bottom: 8px; right: 8px; padding: 0.16rem 0.45rem; font-size: 0.67rem; font-weight: 700; border-radius: 6px; background: rgba(10, 18, 28, 0.72); color: #FAF6EE; pointer-events: none; }
+      .ll-media { touch-action: pan-y; user-select: none; }
+      .ll-nav-btn { position: absolute; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.42); background: rgba(10, 18, 28, 0.72); color: #FFFFFF; font-size: 1.15rem; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 3; opacity: 0.85; transition: background 0.15s, opacity 0.15s; }
+      .ll-nav-btn:hover { background: #C7A264; color: #0B1522; opacity: 1; border-color: transparent; }
+      .ll-nav-prev { left: 8px; }
+      .ll-nav-next { right: 8px; }
       .ll-body { padding: 0.8rem 0.9rem; display: flex; flex-direction: column; gap: 0.42rem; flex: 1; }
       .ll-top { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
       .ll-price { font-size: 1.08rem; font-weight: 700; color: var(--kwi-ink); line-height: 1.15; }
@@ -167,8 +172,9 @@
       .ll-dot-stale { background: #B91C1C; box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.2); }
       .ll-modal-bg { position: fixed; inset: 0; z-index: 99990; background: rgba(9, 17, 27, 0.76); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 1rem; }
       .ll-modal { width: 100%; max-width: 780px; background: var(--kwi-surface); color: var(--kwi-ink); border: 1px solid var(--kwi-border); border-radius: 12px; padding: 1.4rem 1.5rem; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35); max-height: 92vh; overflow-y: auto; }
-      .ll-plan-stage { background: #FFFFFF; border: 1px solid var(--kwi-border); border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 320px; max-height: 58vh; }
+      .ll-plan-stage { position: relative; background: #FFFFFF; border: 1px solid var(--kwi-border); border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 320px; max-height: 58vh; touch-action: pan-y; user-select: none; }
       .ll-plan-stage img { max-width: 100%; max-height: 56vh; object-fit: contain; display: block; }
+      .ll-stage-cnt { position: absolute; bottom: 10px; right: 12px; padding: 0.2rem 0.55rem; border-radius: 999px; background: rgba(10, 18, 28, 0.78); color: #FAF6EE; font-size: 0.72rem; font-weight: 700; }
       .ll-plan-thumbs { display: flex; gap: 0.5rem; overflow-x: auto; padding: 0.55rem 0 0.25rem; }
       .ll-plan-thumb { width: 88px; height: 64px; border-radius: 7px; border: 2px solid transparent; overflow: hidden; cursor: pointer; flex-shrink: 0; background: #FFF; padding: 0; }
       .ll-plan-thumb.is-active { border-color: var(--lux-gold, #B08D57); }
@@ -244,22 +250,61 @@
     return { label: 'Fair Market', cls: 'kwi-badge-wangan' };
   }
 
+  function buildItemGallery(it, fallbackImg) {
+    const planUrl = it.planImg || '';
+    const rawList = Array.isArray(it.imgs) && it.imgs.length ? it.imgs.slice() : [it.img, it.img2].filter(Boolean);
+    const seen = new Set();
+    const out = [];
+    const push = (u, isPlan) => {
+      if (!u) return;
+      const key = u.split('&w=')[0];
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ url: u, isPlan: Boolean(isPlan) });
+    };
+    if (planUrl) push(planUrl, true);
+    rawList.forEach(u => push(u, false));
+    if (!out.length && fallbackImg) out.push({ url: fallbackImg, isPlan: false });
+    return out;
+  }
+
+  function attachSwipe(el, onNext, onPrev) {
+    if (!el) return;
+    let sx = 0, sy = 0, swiped = false;
+    el.addEventListener('touchstart', (e) => {
+      if (!e.touches || !e.touches.length) return;
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+      swiped = false;
+    }, { passive: true });
+    el.addEventListener('touchend', (e) => {
+      if (!e.changedTouches || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - sx;
+      const dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        swiped = true;
+        el.dataset.llSwipedAt = String(Date.now());
+        if (dx < 0) onNext();
+        else onPrev();
+      }
+    }, { passive: true });
+    return () => swiped;
+  }
+
   function openFloorPlanModal(it, entityName, fallbackImg) {
     const existing = document.getElementById('kwi-plan-modal');
     if (existing) existing.remove();
 
     const F = KWI.fmt;
     const planUrl = it.planImg || '';
-    const rawList = Array.isArray(it.imgs) && it.imgs.length ? it.imgs.slice() : [it.img, it.img2].filter(Boolean);
-    const deduped = rawList.filter(u => !planUrl || u.split('&w=')[0] !== planUrl.split('&w=')[0]);
-    if (planUrl) deduped.unshift(planUrl);
-    const gallery = deduped.length ? deduped : [fallbackImg];
+    const gallery = buildItemGallery(it, fallbackImg).map(g => g.url);
 
     const rateTxt = it.psqm ? F.psqm(it.psqm) : F.ptsubo(it.ptsubo);
     const specs = it.psqm
       ? `${it.layout || '—'} · ${it.areaSqm} m²${it.floor ? ' · ' + it.floor : ''}${it.built ? ' · ' + it.built : ''}`
       : `${it.areaSqm} m² (${it.areaTsubo} tsubo)${it.zoning ? ' · ' + it.zoning : ''}`;
 
+    let activeIdx = 0;
     const bg = document.createElement('div');
     bg.id = 'kwi-plan-modal';
     bg.className = 'll-modal-bg';
@@ -273,8 +318,11 @@
           `</div>` +
           `<button type="button" class="kwi-btn kwi-btn-compact" data-plan-close="1">✕</button>` +
         `</div>` +
-        `<div class="ll-plan-stage">` +
+        `<div class="ll-plan-stage" id="ll-plan-stage">` +
+          (gallery.length > 1 ? `<button type="button" class="ll-nav-btn ll-nav-prev" data-plan-prev="1" aria-label="Previous image">‹</button>` : '') +
           `<img id="ll-plan-main" src="${esc(hiResUrl(gallery[0]))}" alt="${esc(it.title || entityName)}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(fallbackImg)}';" />` +
+          (gallery.length > 1 ? `<button type="button" class="ll-nav-btn ll-nav-next" data-plan-next="1" aria-label="Next image">›</button>` : '') +
+          `<span class="ll-stage-cnt" id="ll-stage-cnt">1 / ${gallery.length}</span>` +
         `</div>` +
         `<div class="ll-plan-thumbs">` +
           gallery.map((u, idx) =>
@@ -284,38 +332,82 @@
           ).join('') +
         `</div>` +
         `<div class="flex flex-wrap items-center justify-between gap-2 mt-3 pt-2 border-t" style="border-color:var(--kwi-border);">` +
-          `<div class="text-xs" style="color:var(--kwi-ink-muted);max-width:500px;">${esc(it.title || entityName)}</div>` +
+          `<div class="text-xs" style="color:var(--kwi-ink-muted);max-width:500px;">${esc(it.title || entityName)}${gallery.length > 1 ? ' · Swipe or use ‹ › / ← →' : ''}</div>` +
           `<a class="kwi-btn kwi-btn-primary kwi-btn-compact" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">Open Official SUUMO Listing ↗</a>` +
         `</div>` +
       `</div>`;
     document.body.appendChild(bg);
 
-    bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-plan-close]')) bg.remove(); });
     const mainImg = bg.querySelector('#ll-plan-main');
+    const cntEl = bg.querySelector('#ll-stage-cnt');
+    const showIdx = (idx) => {
+      activeIdx = (idx + gallery.length) % gallery.length;
+      mainImg.src = hiResUrl(gallery[activeIdx]);
+      if (cntEl) cntEl.textContent = `${activeIdx + 1} / ${gallery.length}`;
+      bg.querySelectorAll('.ll-plan-thumb').forEach((x, j) => x.classList.toggle('is-active', j === activeIdx));
+    };
+
+    const onKey = (e) => {
+      if (!document.body.contains(bg)) { document.removeEventListener('keydown', onKey); return; }
+      if (e.key === 'ArrowRight') showIdx(activeIdx + 1);
+      else if (e.key === 'ArrowLeft') showIdx(activeIdx - 1);
+      else if (e.key === 'Escape') close();
+    };
+    const close = () => {
+      document.removeEventListener('keydown', onKey);
+      bg.remove();
+    };
+    document.addEventListener('keydown', onKey);
+    bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-plan-close]')) close(); });
+
+    const prevBtn = bg.querySelector('[data-plan-prev]');
+    const nextBtn = bg.querySelector('[data-plan-next]');
+    if (prevBtn) prevBtn.addEventListener('click', (e) => { e.stopPropagation(); showIdx(activeIdx - 1); });
+    if (nextBtn) nextBtn.addEventListener('click', (e) => { e.stopPropagation(); showIdx(activeIdx + 1); });
+    if (gallery.length > 1) attachSwipe(bg.querySelector('#ll-plan-stage'), () => showIdx(activeIdx + 1), () => showIdx(activeIdx - 1));
+
     bg.querySelectorAll('[data-plan-idx]').forEach(tb => {
-      tb.addEventListener('click', () => {
-        const i = Number(tb.dataset.planIdx);
-        mainImg.src = hiResUrl(gallery[i]);
-        bg.querySelectorAll('.ll-plan-thumb').forEach((x, j) => x.classList.toggle('is-active', j === i));
-      });
+      tb.addEventListener('click', () => showIdx(Number(tb.dataset.planIdx)));
     });
   }
 
-  function wirePhotoFlip(hostEl) {
-    hostEl.querySelectorAll('[data-ll-flip]').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const media = btn.closest('.ll-media');
-        const img = media && media.querySelector('img');
-        if (!img) return;
-        const showingAlt = btn.dataset.showingAlt === '1';
-        img.src = showingAlt ? btn.dataset.img1 : btn.dataset.img2;
-        btn.dataset.showingAlt = showingAlt ? '0' : '1';
-        const isNowPlan = showingAlt ? (btn.dataset.firstIsPlan === '1') : (btn.dataset.firstIsPlan !== '1');
-        media.classList.toggle('is-plan', isNowPlan);
-        btn.textContent = showingAlt ? (btn.dataset.altLbl || '📷 Photo ⇄') : (btn.dataset.planLbl || '📐 Floor Plan ⇄');
-      });
+  function wirePhotoFlip(hostEl, items, fallbackImg) {
+    hostEl.querySelectorAll('.ll-media[data-ll-open-plan]').forEach(media => {
+      const idx = Number(media.dataset.llOpenPlan);
+      const it = items && items[idx];
+      if (!it) return;
+      const gallery = buildItemGallery(it, fallbackImg);
+      if (gallery.length <= 1) return;
+
+      let cur = 0;
+      const img = media.querySelector('img');
+      const cnt = media.querySelector('.ll-media-cnt');
+      const flipBtn = media.querySelector('[data-ll-flip]');
+
+      const setSlide = (nextIdx) => {
+        cur = (nextIdx + gallery.length) % gallery.length;
+        const slide = gallery[cur];
+        if (img) img.src = slide.url;
+        media.classList.toggle('is-plan', slide.isPlan);
+        if (cnt) cnt.textContent = `${cur + 1} / ${gallery.length}`;
+        if (flipBtn) {
+          flipBtn.dataset.showingAlt = slide.isPlan ? '0' : '1';
+          flipBtn.textContent = slide.isPlan ? (flipBtn.dataset.altLbl || '📷 Photo ⇄') : (flipBtn.dataset.planLbl || '📐 Floor Plan ⇄');
+        }
+      };
+
+      const prev = media.querySelector('[data-ll-prev]');
+      const next = media.querySelector('[data-ll-next]');
+      if (prev) prev.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setSlide(cur - 1); });
+      if (next) next.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setSlide(cur + 1); });
+      if (flipBtn) {
+        flipBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setSlide(cur === 0 ? 1 : 0);
+        });
+      }
+      attachSwipe(media, () => setSlide(cur + 1), () => setSlide(cur - 1));
     });
   }
 
@@ -353,6 +445,18 @@
     // Always keep High-Rise Details / Architectural Dossier ABOVE open listings!
     placeAfterDossierOrHero(rootEl, host, '[data-testid="wangan-property-dossier"]');
 
+    const sig = [
+      tower.id,
+      listingsData ? listingsData.updatedAt : 'loading',
+      uiState.towerSort,
+      uiState.towerLayout,
+      showAllState.tower ? 'all' : '24',
+      st.currency || 'JPY',
+      st.fxRate || 152,
+    ].join('|');
+    if (host.dataset.renderSig === sig && host.childElementCount > 0) return;
+    host.dataset.renderSig = sig;
+
     const rawItems = (listingsData && listingsData.towers && listingsData.towers[tower.id]) || [];
     const items = sortTowerItems(filterTowerByLayout(rawItems));
     const fresh = getFreshnessInfo(listingsData && listingsData.updatedAt);
@@ -376,19 +480,18 @@
     const cardsHtml = shownItems.length
       ? `<div class="ll-grid">${shownItems.map((it, idx) => {
           const badge = dealBadge(it.psqm, tower.p25, tower.p75);
-          const altPhoto = it.img || fallbackImg;
-          const planImg = it.planImg || '';
-          const hasPlan = Boolean(planImg);
-          const firstImg = hasPlan ? planImg : altPhoto;
-          const hasAlt = hasPlan && Boolean(altPhoto && altPhoto.split('&w=')[0] !== planImg.split('&w=')[0]);
-          const photoCount = Array.isArray(it.imgs) && it.imgs.length ? it.imgs.length : (hasAlt ? 2 : 1);
+          const gallery = buildItemGallery(it, fallbackImg);
+          const firstSlide = gallery[0] || { url: fallbackImg, isPlan: false };
+          const hasPlan = firstSlide.isPlan;
+          const photoCount = gallery.length;
           return (
             `<article class="ll-card" data-ll-price="${it.priceMan}" data-ll-size="${it.areaSqm}" data-ll-psqm="${it.psqm}">` +
-              `<div class="ll-media${hasPlan ? ' is-plan' : ''}" data-ll-open-plan="${idx}" title="Click to zoom ${hasPlan ? 'Floor Plan &amp; Photos' : 'Listing Photos'}">` +
-                `<img src="${esc(firstImg)}" alt="${esc(it.title || tower.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(fallbackImg)}';" />` +
+              `<div class="ll-media${hasPlan ? ' is-plan' : ''}" data-ll-open-plan="${idx}" title="Swipe or click to zoom ${hasPlan ? 'Floor Plan &amp; Photos' : 'Listing Photos'}">` +
+                `<img src="${esc(firstSlide.url)}" alt="${esc(it.title || tower.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(fallbackImg)}';" />` +
                 `<span class="kwi-badge ${badge.cls} ll-media-badge">${esc(badge.label)}</span>` +
-                (hasAlt ? `<button type="button" class="ll-media-flip" data-ll-flip="1" data-first-is-plan="1" data-alt-lbl="📷 Photo ⇄" data-plan-lbl="📐 Floor Plan ⇄" data-img1="${esc(planImg)}" data-img2="${esc(altPhoto)}">📷 Photo ⇄</button>` : '') +
-                `<span class="ll-media-cnt">${photoCount} img${photoCount === 1 ? '' : 's'}</span>` +
+                (photoCount > 1 ? `<button type="button" class="ll-nav-btn ll-nav-prev" data-ll-prev="1" aria-label="Previous image">‹</button><button type="button" class="ll-nav-btn ll-nav-next" data-ll-next="1" aria-label="Next image">›</button>` : '') +
+                (hasPlan && photoCount > 1 ? `<button type="button" class="ll-media-flip" data-ll-flip="1" data-alt-lbl="📷 Photo ⇄" data-plan-lbl="📐 Floor Plan ⇄">📷 Photo ⇄</button>` : '') +
+                `<span class="ll-media-cnt">${photoCount > 1 ? `1 / ${photoCount}` : '1 img'}</span>` +
               `</div>` +
               `<div class="ll-body">` +
                 `<div class="ll-top">` +
@@ -443,7 +546,7 @@
       `</div>` +
       cardsHtml;
 
-    wirePhotoFlip(host);
+    wirePhotoFlip(host, shownItems, fallbackImg);
 
     const showAllBtn = host.querySelector('[data-ll-show-all="tower"]');
     if (showAllBtn) showAllBtn.addEventListener('click', () => { showAllState.tower = true; renderTowerListings(rootEl); });
@@ -457,7 +560,8 @@
 
     host.querySelectorAll('[data-ll-open-plan]').forEach(el => {
       el.addEventListener('click', (e) => {
-        if (e.target.closest('[data-ll-flip]')) return;
+        if (e.target.closest('[data-ll-flip],[data-ll-prev],[data-ll-next]')) return;
+        if (Date.now() - Number(el.dataset.llSwipedAt || 0) < 350) return;
         const it = shownItems[Number(el.dataset.llOpenPlan)];
         if (it) openFloorPlanModal(it, tower.name, fallbackImg);
       });
@@ -497,6 +601,17 @@
     }
     placeAfterDossierOrHero(rootEl, host, null);
 
+    const sig = [
+      city.code,
+      listingsData ? listingsData.updatedAt : 'loading',
+      uiState.coastalSort,
+      showAllState.coastal ? 'all' : '24',
+      st.currency || 'JPY',
+      st.fxRate || 152,
+    ].join('|');
+    if (host.dataset.renderSig === sig && host.childElementCount > 0) return;
+    host.dataset.renderSig = sig;
+
     const rawItems = (listingsData && listingsData.coastal && listingsData.coastal[city.code]) || [];
     const items = sortCoastalItems(rawItems);
     const fresh = getFreshnessInfo(listingsData && listingsData.updatedAt);
@@ -520,19 +635,18 @@
     const cardsHtml = shownItems.length
       ? `<div class="ll-grid">${shownItems.map((it, idx) => {
           const badge = dealBadge(it.ptsubo, p25T, p75T);
-          const altPhoto = it.img || fallbackImg;
-          const planImg = it.planImg || '';
-          const hasPlan = Boolean(planImg);
-          const firstImg = hasPlan ? planImg : altPhoto;
-          const hasAlt = hasPlan && Boolean(altPhoto && altPhoto.split('&w=')[0] !== planImg.split('&w=')[0]);
-          const photoCount = Array.isArray(it.imgs) && it.imgs.length ? it.imgs.length : (hasAlt ? 2 : 1);
+          const gallery = buildItemGallery(it, fallbackImg);
+          const firstSlide = gallery[0] || { url: fallbackImg, isPlan: false };
+          const hasPlan = firstSlide.isPlan;
+          const photoCount = gallery.length;
           return (
             `<article class="ll-card" data-ll-price="${it.priceMan}" data-ll-size="${it.areaSqm}" data-ll-ptsubo="${it.ptsubo}">` +
-              `<div class="ll-media${hasPlan ? ' is-plan' : ''}" data-ll-open-plan="${idx}" title="Click to zoom ${hasPlan ? 'Plot Plan &amp; Photos' : 'Lot Photos'}">` +
-                `<img src="${esc(firstImg)}" alt="${esc(it.title || city.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(fallbackImg)}';" />` +
+              `<div class="ll-media${hasPlan ? ' is-plan' : ''}" data-ll-open-plan="${idx}" title="Swipe or click to zoom ${hasPlan ? 'Plot Plan &amp; Photos' : 'Lot Photos'}">` +
+                `<img src="${esc(firstSlide.url)}" alt="${esc(it.title || city.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(fallbackImg)}';" />` +
                 `<span class="kwi-badge ${badge.cls} ll-media-badge">${esc(badge.label)}</span>` +
-                (hasAlt ? `<button type="button" class="ll-media-flip" data-ll-flip="1" data-first-is-plan="1" data-alt-lbl="📷 Photo ⇄" data-plan-lbl="📐 Plot Map ⇄" data-img1="${esc(planImg)}" data-img2="${esc(altPhoto)}">📷 Photo ⇄</button>` : '') +
-                `<span class="ll-media-cnt">${photoCount} img${photoCount === 1 ? '' : 's'}</span>` +
+                (photoCount > 1 ? `<button type="button" class="ll-nav-btn ll-nav-prev" data-ll-prev="1" aria-label="Previous image">‹</button><button type="button" class="ll-nav-btn ll-nav-next" data-ll-next="1" aria-label="Next image">›</button>` : '') +
+                (hasPlan && photoCount > 1 ? `<button type="button" class="ll-media-flip" data-ll-flip="1" data-alt-lbl="📷 Photo ⇄" data-plan-lbl="📐 Plot Map ⇄">📷 Photo ⇄</button>` : '') +
+                `<span class="ll-media-cnt">${photoCount > 1 ? `1 / ${photoCount}` : '1 img'}</span>` +
               `</div>` +
               `<div class="ll-body">` +
                 `<div class="ll-top">` +
@@ -573,7 +687,7 @@
             sortOpts.map(o => `<option value="${o[0]}"${uiState.coastalSort === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('') +
           `</select>` +
         `</div>` +
-        `<span class="text-xs" style="color:var(--kwi-ink-muted);">Click any plot map or <strong>📐 Plot Map</strong> to zoom</span>` +
+        `<span class="text-xs" style="color:var(--kwi-ink-muted);">Swipe cards or click <strong>📐 Plot Map</strong> to zoom</span>` +
       `</div>` +
       `<div class="ll-portals">` +
         `<span class="ll-portals-lbl">Break out to official sites:</span>` +
@@ -581,7 +695,7 @@
       `</div>` +
       cardsHtml;
 
-    wirePhotoFlip(host);
+    wirePhotoFlip(host, shownItems, fallbackImg);
 
     const showAllBtn = host.querySelector('[data-ll-show-all="coastal"]');
     if (showAllBtn) showAllBtn.addEventListener('click', () => { showAllState.coastal = true; renderCoastalListings(rootEl); });
@@ -591,7 +705,8 @@
 
     host.querySelectorAll('[data-ll-open-plan]').forEach(el => {
       el.addEventListener('click', (e) => {
-        if (e.target.closest('[data-ll-flip]')) return;
+        if (e.target.closest('[data-ll-flip],[data-ll-prev],[data-ll-next]')) return;
+        if (Date.now() - Number(el.dataset.llSwipedAt || 0) < 350) return;
         const it = shownItems[Number(el.dataset.llOpenPlan)];
         if (it) openFloorPlanModal(it, city.name + ' (' + city.region + ')', fallbackImg);
       });
@@ -614,10 +729,12 @@
     loadListings().then(() => mountActiveTab());
 
     if (KWI.subscribe) {
-      KWI.subscribe(() => {
-        showAllState.tower = false;
-        showAllState.coastal = false;
-        setTimeout(mountActiveTab, 160);
+      KWI.subscribe((_st, keys) => {
+        if (keys && (keys.includes('selectedTowerId') || keys.includes('selectedCoastalCity') || keys.includes('tab'))) {
+          showAllState.tower = false;
+          showAllState.coastal = false;
+        }
+        setTimeout(mountActiveTab, 120);
       });
     }
 
@@ -625,9 +742,14 @@
       const el = document.getElementById(id);
       if (!el) return;
       let timer = null;
-      const obs = new MutationObserver(() => {
+      const obs = new MutationObserver((mutations) => {
+        const allSelf = mutations.every(m => {
+          const t = m.target && m.target.nodeType === 1 ? m.target : m.target && m.target.parentElement;
+          return t && t.closest && (t.closest('#kwi-tower-live-listings') || t.closest('#kwi-coastal-live-listings'));
+        });
+        if (allSelf) return;
         clearTimeout(timer);
-        timer = setTimeout(mountActiveTab, 180);
+        timer = setTimeout(mountActiveTab, 140);
       });
       obs.observe(el, { childList: true, subtree: true });
     });

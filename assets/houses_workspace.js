@@ -528,6 +528,8 @@
         background: #0F172A;
         overflow: hidden;
         cursor: pointer;
+        touch-action: pan-y;
+        user-select: none;
       }
       .hw-media.is-plan {
         background: #FFFFFF;
@@ -542,6 +544,41 @@
       .hw-media.is-plan img {
         object-fit: contain;
         padding: 8px;
+      }
+      .hw-nav-btn {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.42);
+        background: rgba(15, 23, 42, 0.74);
+        color: #FFFFFF;
+        font-size: 1.2rem;
+        line-height: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        z-index: 3;
+        opacity: 0.88;
+        transition: background 0.15s ease, opacity 0.15s ease;
+      }
+      .hw-nav-btn:hover { background: #C5A059; color: #0B1220; opacity: 1; border-color: transparent; }
+      .hw-nav-prev { left: 8px; }
+      .hw-nav-next { right: 8px; }
+      .hw-img-cnt {
+        position: absolute;
+        bottom: 8px;
+        left: 8px;
+        background: rgba(15, 23, 42, 0.78);
+        color: #F8FAFC;
+        border-radius: 6px;
+        padding: 0.2rem 0.5rem;
+        font-size: 0.68rem;
+        font-weight: 700;
+        pointer-events: none;
       }
       .hw-badge-stack {
         position: absolute;
@@ -577,6 +614,7 @@
         font-size: 0.69rem;
         font-weight: 600;
         cursor: pointer;
+        z-index: 3;
       }
       .hw-flip-btn:hover { background: #0F172A; }
 
@@ -592,6 +630,7 @@
         font-size: 0.69rem;
         font-weight: 600;
         cursor: pointer;
+        z-index: 3;
       }
 
       /* Valuation Pills & Analysis Strip */
@@ -800,6 +839,7 @@
         gap: 0.75rem;
       }
       .hw-modal-stage {
+        position: relative;
         background: #FFFFFF;
         display: flex;
         align-items: center;
@@ -808,6 +848,8 @@
         min-height: 260px;
         max-height: 48vh;
         overflow: hidden;
+        touch-action: pan-y;
+        user-select: none;
       }
       .hw-modal-stage img {
         max-width: 100%;
@@ -866,21 +908,49 @@
     document.head.appendChild(st);
   }
 
-  function openGalleryModal(item) {
-    const existing = document.getElementById('hw-gallery-modal');
-    if (existing) existing.remove();
-
+  function buildHouseGallery(item) {
     const imgs = [];
-    if (item.planImg) imgs.push({ url: hiResUrl(item.planImg), label: '📐 Verified Floor Plan (間取り図)' });
-    const seenBase = new Set(item.planImg ? [item.planImg.split('&w=')[0]] : []);
+    const seenBase = new Set();
+    if (item.planImg) {
+      seenBase.add(item.planImg.split('&w=')[0]);
+      imgs.push({ url: item.planImg, hi: hiResUrl(item.planImg), isPlan: true, label: '📐 Verified Floor Plan (間取り図)' });
+    }
     const extras = [item.img].concat(item.imgs || []).filter(Boolean);
     extras.forEach((u, idx) => {
       const b = u.split('&w=')[0];
       if (!seenBase.has(b)) {
         seenBase.add(b);
-        imgs.push({ url: hiResUrl(u), label: idx === 0 ? '🏠 Property Photo' : `📷 Photo ${idx + 1}` });
+        imgs.push({ url: u, hi: hiResUrl(u), isPlan: false, label: idx === 0 ? '🏠 Property Photo' : `📷 Photo ${imgs.length + 1}` });
       }
     });
+    return imgs;
+  }
+
+  function attachSwipe(el, onNext, onPrev) {
+    if (!el) return;
+    let sx = 0, sy = 0;
+    el.addEventListener('touchstart', e => {
+      if (!e.touches || !e.touches.length) return;
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+    }, { passive: true });
+    el.addEventListener('touchend', e => {
+      if (!e.changedTouches || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - sx;
+      const dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        el.dataset.hwSwipedAt = String(Date.now());
+        if (dx < 0) onNext();
+        else onPrev();
+      }
+    }, { passive: true });
+  }
+
+  function openGalleryModal(item) {
+    const existing = document.getElementById('hw-gallery-modal');
+    if (existing) existing.remove();
+
+    const imgs = buildHouseGallery(item);
     if (!imgs.length) return;
 
     const v = item._val || { label: 'Live Ask', cls: 'hw-val-fair', deltaPct: 0, fairMan: item.priceMan, iqrPos: '—', cohortLabel: '', mlitLandMan: 0, verdict: '' };
@@ -903,10 +973,12 @@
           </div>
           <button type="button" class="hw-btn-sec" id="hw-modal-close" aria-label="Close">✕ Close</button>
         </div>
-        <div class="hw-modal-stage">
-          <img id="hw-modal-main-img" src="${esc(imgs[0].url)}" alt="${esc(imgs[0].label)}" referrerpolicy="no-referrer" />
+        <div class="hw-modal-stage" id="hw-modal-stage">
+          ${imgs.length > 1 ? `<button type="button" class="hw-nav-btn hw-nav-prev" data-hw-mprev="1" aria-label="Previous image">‹</button>` : ''}
+          <img id="hw-modal-main-img" src="${esc(imgs[0].hi)}" alt="${esc(imgs[0].label)}" referrerpolicy="no-referrer" />
+          ${imgs.length > 1 ? `<button type="button" class="hw-nav-btn hw-nav-next" data-hw-mnext="1" aria-label="Next image">›</button>` : ''}
         </div>
-        <div style="text-align:center;font-size:0.76rem;font-weight:600;padding:0.35rem 1rem;color:var(--text-secondary,#64748B);" id="hw-modal-caption">${esc(imgs[0].label)}</div>
+        <div style="text-align:center;font-size:0.76rem;font-weight:600;padding:0.35rem 1rem;color:var(--text-secondary,#64748B);" id="hw-modal-caption">${esc(imgs[0].label)}${imgs.length > 1 ? ` · 1 / ${imgs.length} (Swipe or ‹ ›)` : ''}</div>
         ${imgs.length > 1 ? `
           <div class="hw-modal-thumbs">
             ${imgs.map((im, i) => `
@@ -955,18 +1027,36 @@
     `;
     document.body.appendChild(backdrop);
 
-    const close = () => backdrop.remove();
+    const showIdx = (idx) => {
+      activeIdx = (idx + imgs.length) % imgs.length;
+      backdrop.querySelector('#hw-modal-main-img').src = imgs[activeIdx].hi;
+      backdrop.querySelector('#hw-modal-caption').textContent =
+        imgs[activeIdx].label + (imgs.length > 1 ? ` · ${activeIdx + 1} / ${imgs.length} (Swipe or ‹ ›)` : '');
+      backdrop.querySelectorAll('[data-hw-thumb]').forEach((b, j) => b.classList.toggle('is-active', j === activeIdx));
+    };
+
+    const onKey = e => {
+      if (!document.body.contains(backdrop)) { document.removeEventListener('keydown', onKey); return; }
+      if (e.key === 'ArrowRight') showIdx(activeIdx + 1);
+      else if (e.key === 'ArrowLeft') showIdx(activeIdx - 1);
+      else if (e.key === 'Escape') close();
+    };
+    const close = () => {
+      document.removeEventListener('keydown', onKey);
+      backdrop.remove();
+    };
+    document.addEventListener('keydown', onKey);
     backdrop.addEventListener('click', e => {
       if (e.target === backdrop) close();
     });
     backdrop.querySelector('#hw-modal-close').addEventListener('click', close);
+    const mPrev = backdrop.querySelector('[data-hw-mprev]');
+    const mNext = backdrop.querySelector('[data-hw-mnext]');
+    if (mPrev) mPrev.addEventListener('click', e => { e.stopPropagation(); showIdx(activeIdx - 1); });
+    if (mNext) mNext.addEventListener('click', e => { e.stopPropagation(); showIdx(activeIdx + 1); });
+    if (imgs.length > 1) attachSwipe(backdrop.querySelector('#hw-modal-stage'), () => showIdx(activeIdx + 1), () => showIdx(activeIdx - 1));
     backdrop.querySelectorAll('[data-hw-thumb]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        activeIdx = Number(btn.getAttribute('data-hw-thumb'));
-        backdrop.querySelector('#hw-modal-main-img').src = imgs[activeIdx].url;
-        backdrop.querySelector('#hw-modal-caption').textContent = imgs[activeIdx].label;
-        backdrop.querySelectorAll('[data-hw-thumb]').forEach((b, j) => b.classList.toggle('is-active', j === activeIdx));
-      });
+      btn.addEventListener('click', () => showIdx(Number(btn.getAttribute('data-hw-thumb'))));
     });
   }
 
@@ -1013,9 +1103,10 @@
   }
 
   function renderCard(h, idx) {
-    const hasPlan = Boolean(h.planImg);
-    const hasPhoto = Boolean(h.img);
-    const firstSrc = hasPlan ? h.planImg : h.img;
+    const gallery = buildHouseGallery(h);
+    const firstSlide = gallery[0] || { url: '', isPlan: false };
+    const hasPlan = firstSlide.isPlan;
+    const photoCount = gallery.length;
     const regMeta = REGION_META[h.region] || { label: h.region };
     const tagsHtml = (h.tags || []).map(t => {
       if (t === 'waterfront') return '<span class="hw-tag hw-tag-wf">🌊 Waterfront</span>';
@@ -1034,14 +1125,18 @@
 
     return `
       <article class="hw-card" data-testid="house-card" data-house-idx="${idx}" data-val-tier="${esc(v.tier)}">
-        <div class="hw-media${hasPlan ? ' is-plan' : ''}" data-hw-open="${idx}" data-showing="${hasPlan ? 'plan' : 'photo'}">
-          ${firstSrc
-            ? `<img src="${esc(firstSrc)}" alt="${esc(h.title)}" loading="lazy" referrerpolicy="no-referrer" />`
+        <div class="hw-media${hasPlan ? ' is-plan' : ''}" data-hw-open="${idx}" data-showing="${hasPlan ? 'plan' : 'photo'}" title="Swipe or click to zoom">
+          ${firstSlide.url
+            ? `<img src="${esc(firstSlide.url)}" alt="${esc(h.title)}" loading="lazy" referrerpolicy="no-referrer" />`
             : `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#94A3B8;font-size:0.8rem;">No Preview Image</div>`}
           <div class="hw-badge-stack">${tagsHtml}</div>
-          ${hasPlan && hasPhoto
+          ${photoCount > 1
+            ? `<button type="button" class="hw-nav-btn hw-nav-prev" data-hw-prev="${idx}" aria-label="Previous image">‹</button><button type="button" class="hw-nav-btn hw-nav-next" data-hw-next="${idx}" aria-label="Next image">›</button>`
+            : ''}
+          ${hasPlan && photoCount > 1
             ? `<button type="button" class="hw-flip-btn" data-hw-flip="${idx}" title="Switch between Floor Plan and Exterior/Interior Photo">📷 Photo ⇄</button>`
             : ''}
+          ${photoCount > 1 ? `<span class="hw-img-cnt">1 / ${photoCount}</span>` : ''}
           <button type="button" class="hw-plan-pill" data-hw-open="${idx}">${hasPlan ? '📐 Floor Plan' : '📷 Photos'}</button>
         </div>
         <div class="hw-body">
@@ -1324,34 +1419,42 @@
       });
     }
 
-    // Inline flip between Floor Plan and Exterior/Interior Photo
-    root.querySelectorAll('[data-hw-flip]').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.stopPropagation();
-        const idx = Number(btn.getAttribute('data-hw-flip'));
-        const item = visible[idx];
-        const media = btn.closest('.hw-media');
-        if (!item || !media) return;
-        const img = media.querySelector('img');
-        const showing = media.getAttribute('data-showing');
-        if (showing === 'plan' && item.img) {
-          img.src = item.img;
-          media.classList.remove('is-plan');
-          media.setAttribute('data-showing', 'photo');
-          btn.textContent = '📐 Plan ⇄';
-        } else if (item.planImg) {
-          img.src = item.planImg;
-          media.classList.add('is-plan');
-          media.setAttribute('data-showing', 'plan');
-          btn.textContent = '📷 Photo ⇄';
-        }
-      });
+    // Inline swipe, prev/next arrows, and flip button on every house card
+    root.querySelectorAll('.hw-media[data-hw-open]').forEach(media => {
+      const idx = Number(media.getAttribute('data-hw-open'));
+      const item = visible[idx];
+      if (!item) return;
+      const gallery = buildHouseGallery(item);
+      if (gallery.length <= 1) return;
+
+      let cur = 0;
+      const img = media.querySelector('img');
+      const cnt = media.querySelector('.hw-img-cnt');
+      const flipBtn = media.querySelector('[data-hw-flip]');
+
+      const setSlide = (nextIdx) => {
+        cur = (nextIdx + gallery.length) % gallery.length;
+        const slide = gallery[cur];
+        if (img) img.src = slide.url;
+        media.classList.toggle('is-plan', slide.isPlan);
+        media.setAttribute('data-showing', slide.isPlan ? 'plan' : 'photo');
+        if (cnt) cnt.textContent = `${cur + 1} / ${gallery.length}`;
+        if (flipBtn) flipBtn.textContent = slide.isPlan ? '📷 Photo ⇄' : '📐 Plan ⇄';
+      };
+
+      const prevBtn = media.querySelector('[data-hw-prev]');
+      const nextBtn = media.querySelector('[data-hw-next]');
+      if (prevBtn) prevBtn.addEventListener('click', e => { e.stopPropagation(); setSlide(cur - 1); });
+      if (nextBtn) nextBtn.addEventListener('click', e => { e.stopPropagation(); setSlide(cur + 1); });
+      if (flipBtn) flipBtn.addEventListener('click', e => { e.stopPropagation(); setSlide(cur === 0 ? 1 : 0); });
+      attachSwipe(media, () => setSlide(cur + 1), () => setSlide(cur - 1));
     });
 
     // High-res Lightbox & Valuation Modal
     root.querySelectorAll('[data-hw-open]').forEach(el => {
       el.addEventListener('click', e => {
-        if (e.target.closest('[data-hw-flip]')) return;
+        if (e.target.closest('[data-hw-flip],[data-hw-prev],[data-hw-next]')) return;
+        if (Date.now() - Number(el.dataset.hwSwipedAt || 0) < 350) return;
         const idx = Number(el.getAttribute('data-hw-open'));
         const item = visible[idx];
         if (item) openGalleryModal(item);
