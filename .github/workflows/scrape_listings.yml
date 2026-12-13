@@ -1,0 +1,37 @@
+name: Scrape Live Waterfront Listings
+
+on:
+  schedule:
+    # Weekly every Sunday at 21:00 UTC (Monday 06:00 JST)
+    - cron: '0 21 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Fetch live SUUMO listings for 33 towers & 11 coastal cities
+        run: python3 scripts/scrape_listings.py
+
+      - name: Commit updated live_listings.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/live_listings.json
+          if git diff --staged --quiet; then
+            echo "No listing changes to commit."
+          else
+            git commit -m "chore: refresh weekly live waterfront listings"
+            git push
+          fi
