@@ -1,0 +1,1001 @@
+/* ==========================================================================
+   Kanto Waterfront Intelligence — Waterfront & Designer Houses Workspace
+   Curated real detached houses (used & new) across Shonan, Yokohama Bay,
+   Tokyo Bay, and Chiba/Boso Coast, synced daily at 06:00 JST from SUUMO.
+   ========================================================================== */
+(function (KWI) {
+  'use strict';
+
+  const REGION_META = {
+    shonan: { label: 'Shonan Coast', sub: 'Kamakura · Zushi · Hayama · Enoshima' },
+    yokohama: { label: 'Yokohama Bay & Bluff', sub: 'Naka · Nishi · Kanagawa' },
+    'tokyo-bay': { label: 'Tokyo Bay Designer', sub: 'Minato · Koto · Shinagawa' },
+    chiba: { label: 'Chiba / Boso Coast', sub: 'Ichinomiya · Onjuku · Kamogawa · Tateyama' },
+  };
+
+  let housesData = null;
+  let loadPromise = null;
+
+  const ui = {
+    category: 'all', // all | waterfront | designer | luxury | new
+    region: 'all',
+    budget: 'all',   // all | u50 | 50-100 | 100-200 | 200p
+    sort: 'featured', // featured | price-asc | price-desc | land-desc | bldg-desc | built-desc
+    query: '',
+    showAll: false,
+  };
+
+  function esc(s) {
+    return (KWI.fmt && KWI.fmt.esc)
+      ? KWI.fmt.esc(s)
+      : String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function hiResUrl(u) {
+    return String(u || '').replace(/&w=\d+&h=\d+/, '&w=800&h=600');
+  }
+
+  function fmtMoneyMan(man) {
+    if (!man || !isFinite(man)) return '—';
+    if (KWI.fmt && typeof KWI.fmt.money === 'function') {
+      return KWI.fmt.money(man, KWI.state.currency, KWI.state.fxRate);
+    }
+    if (KWI.state && KWI.state.currency === 'USD') {
+      const usd = (man * 10000) / ((KWI.state && KWI.state.fxRate) || 152);
+      return usd >= 1e6 ? '$' + (usd / 1e6).toFixed(2) + 'M' : '$' + Math.round(usd / 1000) + 'K';
+    }
+    return man >= 10000 ? '¥' + (man / 10000).toFixed(2) + '億' : '¥' + Math.round(man).toLocaleString() + '万';
+  }
+
+  function fmtFreshness(iso) {
+    if (!iso) return { text: 'Daily 06:00 JST sync', cls: 'stale' };
+    const t = Date.parse(iso);
+    if (!isFinite(t)) return { text: 'Daily 06:00 JST sync', cls: 'stale' };
+    const mins = Math.max(0, Math.round((Date.now() - t) / 60000));
+    if (mins < 60) return { text: `Fresh · ${mins}m ago · Daily 06:00 JST`, cls: 'fresh' };
+    const hrs = Math.round(mins / 60);
+    if (hrs < 30) return { text: `Fresh · ${hrs}h ago · Daily 06:00 JST`, cls: 'fresh' };
+    const days = Math.round(hrs / 24);
+    return { text: `Updated ${days}d ago · Daily 06:00 JST`, cls: days <= 2 ? 'warm' : 'stale' };
+  }
+
+  function loadData() {
+    if (housesData) return Promise.resolve(housesData);
+    if (!loadPromise) {
+      loadPromise = fetch('data/houses_listings.json?v=' + Math.floor(Date.now() / 300000))
+        .then(r => (r.ok ? r.json() : null))
+        .then(d => {
+          housesData = d || { updatedAt: '', stats: {}, houses: [] };
+          return housesData;
+        })
+        .catch(() => {
+          housesData = { updatedAt: '', stats: {}, houses: [] };
+          return housesData;
+        });
+    }
+    return loadPromise;
+  }
+
+  function injectStyles() {
+    if (document.getElementById('kwi-houses-styles')) return;
+    const st = document.createElement('style');
+    st.id = 'kwi-houses-styles';
+    st.textContent = `
+      .hw-hero {
+        position: relative;
+        background: linear-gradient(135deg, #0D1726 0%, #16243A 55%, #1B2D44 100%);
+        color: #F8F6F0;
+        border-radius: 16px;
+        padding: 1.75rem 1.85rem;
+        margin-bottom: 1.25rem;
+        border: 1px solid rgba(197, 160, 89, 0.28);
+        box-shadow: 0 18px 42px rgba(10, 18, 30, 0.14);
+        overflow: hidden;
+      }
+      .hw-hero::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at 85% 20%, rgba(197, 160, 89, 0.18), transparent 55%);
+        pointer-events: none;
+      }
+      .hw-hero-top {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+        margin-bottom: 1.15rem;
+      }
+      .hw-eyebrow {
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        color: #D4B475;
+        margin-bottom: 0.3rem;
+      }
+      .hw-title {
+        font-family: var(--font-serif, 'Cormorant Garamond', Georgia, serif);
+        font-size: clamp(1.65rem, 2.8vw, 2.25rem);
+        font-weight: 600;
+        line-height: 1.12;
+        margin: 0 0 0.45rem;
+        color: #FFFFFF;
+      }
+      .hw-sub {
+        font-size: 0.88rem;
+        color: rgba(248, 246, 240, 0.78);
+        max-width: 720px;
+        line-height: 1.5;
+        margin: 0;
+      }
+      .hw-fresh {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.38rem 0.75rem;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 600;
+        background: rgba(255,255,255,0.08);
+        border: 1px solid rgba(255,255,255,0.16);
+        color: #E2E8F0;
+        white-space: nowrap;
+      }
+      .hw-fresh .dot {
+        width: 8px; height: 8px; border-radius: 50%; background: #34D399;
+        box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.22);
+      }
+      .hw-fresh.warm .dot { background: #FBBF24; }
+      .hw-fresh.stale .dot { background: #94A3B8; }
+
+      .hw-kpi-grid {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.85rem;
+      }
+      @media (max-width: 820px) {
+        .hw-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      .hw-kpi {
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 12px;
+        padding: 0.8rem 0.95rem;
+      }
+      .hw-kpi-lbl {
+        font-size: 0.69rem;
+        text-transform: uppercase;
+        letter-spacing: 0.09em;
+        color: rgba(248, 246, 240, 0.66);
+        margin-bottom: 0.25rem;
+      }
+      .hw-kpi-val {
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: #FFFFFF;
+        font-variant-numeric: tabular-nums;
+      }
+      .hw-kpi-note {
+        font-size: 0.72rem;
+        color: #D4B475;
+        margin-top: 0.15rem;
+      }
+
+      .hw-toolbar {
+        background: var(--bg-elevated, #FFFFFF);
+        border: 1px solid var(--border, rgba(15, 23, 42, 0.1));
+        border-radius: 14px;
+        padding: 1rem 1.15rem;
+        margin-bottom: 1.1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+      }
+      .hw-cat-row {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        flex-wrap: wrap;
+      }
+      .hw-cat-pill {
+        appearance: none;
+        border: 1px solid var(--border, rgba(15, 23, 42, 0.14));
+        background: var(--bg-surface, #F8FAFC);
+        color: var(--text-secondary, #475569);
+        border-radius: 999px;
+        padding: 0.42rem 0.88rem;
+        font-size: 0.78rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+      }
+      .hw-cat-pill:hover {
+        border-color: var(--gold, #B48A3E);
+        color: var(--text-primary, #0F172A);
+      }
+      .hw-cat-pill.is-active {
+        background: #0F172A;
+        color: #FFFFFF;
+        border-color: #0F172A;
+      }
+      [data-theme="dark"] .hw-cat-pill.is-active {
+        background: #C5A059;
+        color: #0B1220;
+        border-color: #C5A059;
+      }
+      .hw-cat-cnt {
+        font-size: 0.7rem;
+        opacity: 0.78;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .hw-controls-row {
+        display: grid;
+        grid-template-columns: 1.35fr 1fr 0.85fr 1fr;
+        gap: 0.65rem;
+      }
+      @media (max-width: 900px) {
+        .hw-controls-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      @media (max-width: 560px) {
+        .hw-controls-row { grid-template-columns: 1fr; }
+      }
+      .hw-input, .hw-select {
+        width: 100%;
+        padding: 0.5rem 0.75rem;
+        border-radius: 9px;
+        border: 1px solid var(--border, rgba(15, 23, 42, 0.15));
+        background: var(--bg-surface, #FFFFFF);
+        color: var(--text-primary, #0F172A);
+        font-size: 0.8rem;
+        font-family: inherit;
+      }
+
+      .hw-meta-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.9rem;
+        font-size: 0.8rem;
+        color: var(--text-secondary, #64748B);
+      }
+      .hw-portal-links {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        flex-wrap: wrap;
+      }
+      .hw-portal-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.28rem 0.65rem;
+        border-radius: 7px;
+        border: 1px solid var(--border, rgba(15, 23, 42, 0.14));
+        background: var(--bg-elevated, #FFFFFF);
+        color: var(--text-primary, #0F172A);
+        font-size: 0.73rem;
+        font-weight: 600;
+        text-decoration: none;
+        transition: border-color 0.15s ease;
+      }
+      .hw-portal-chip:hover {
+        border-color: var(--gold, #B48A3E);
+      }
+
+      .hw-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1.05rem;
+      }
+      @media (max-width: 1080px) {
+        .hw-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      @media (max-width: 660px) {
+        .hw-grid { grid-template-columns: 1fr; }
+      }
+
+      .hw-card {
+        background: var(--bg-elevated, #FFFFFF);
+        border: 1px solid var(--border, rgba(15, 23, 42, 0.1));
+        border-radius: 14px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+      }
+      .hw-card:hover {
+        transform: translateY(-2px);
+        border-color: rgba(180, 138, 62, 0.5);
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.09);
+      }
+
+      .hw-media {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        background: #0F172A;
+        overflow: hidden;
+        cursor: pointer;
+      }
+      .hw-media.is-plan {
+        background: #FFFFFF;
+        border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+      }
+      .hw-media img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .hw-media.is-plan img {
+        object-fit: contain;
+        padding: 8px;
+      }
+      .hw-badge-stack {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        display: flex;
+        gap: 0.3rem;
+        flex-wrap: wrap;
+        max-width: calc(100% - 96px);
+      }
+      .hw-tag {
+        padding: 0.2rem 0.5rem;
+        border-radius: 6px;
+        font-size: 0.66rem;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        backdrop-filter: blur(6px);
+      }
+      .hw-tag-wf { background: rgba(14, 116, 144, 0.9); color: #FFFFFF; }
+      .hw-tag-des { background: rgba(15, 23, 42, 0.9); color: #F5D58E; border: 1px solid rgba(212, 180, 117, 0.45); }
+      .hw-tag-lux { background: rgba(180, 138, 62, 0.92); color: #FFFFFF; }
+      .hw-tag-new { background: rgba(16, 185, 129, 0.9); color: #FFFFFF; }
+
+      .hw-flip-btn {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        background: rgba(15, 23, 42, 0.84);
+        color: #FFFFFF;
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        border-radius: 7px;
+        padding: 0.25rem 0.52rem;
+        font-size: 0.69rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .hw-flip-btn:hover { background: #0F172A; }
+
+      .hw-plan-pill {
+        position: absolute;
+        bottom: 8px;
+        right: 8px;
+        background: rgba(15, 23, 42, 0.82);
+        color: #F8FAFC;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        border-radius: 7px;
+        padding: 0.22rem 0.52rem;
+        font-size: 0.69rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .hw-body {
+        padding: 0.95rem 1.05rem 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+        flex: 1;
+      }
+      .hw-region-line {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        font-size: 0.71rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--gold, #9A7328);
+      }
+      .hw-card-title {
+        font-size: 0.92rem;
+        font-weight: 700;
+        line-height: 1.38;
+        color: var(--text-primary, #0F172A);
+        margin: 0;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .hw-price-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding-bottom: 0.45rem;
+        border-bottom: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+      }
+      .hw-price {
+        font-size: 1.25rem;
+        font-weight: 800;
+        color: var(--text-primary, #0F172A);
+        font-variant-numeric: tabular-nums;
+      }
+      .hw-unit-px {
+        font-size: 0.73rem;
+        color: var(--text-secondary, #64748B);
+        font-variant-numeric: tabular-nums;
+      }
+      .hw-specs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.35rem 0.6rem;
+        font-size: 0.76rem;
+      }
+      .hw-spec-item {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.35rem;
+      }
+      .hw-spec-k { color: var(--text-secondary, #64748B); }
+      .hw-spec-v { font-weight: 600; color: var(--text-primary, #0F172A); text-align: right; }
+
+      .hw-loc {
+        font-size: 0.74rem;
+        color: var(--text-secondary, #64748B);
+        line-height: 1.4;
+        margin-top: auto;
+        padding-top: 0.35rem;
+      }
+      .hw-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-top: 0.4rem;
+      }
+      .hw-btn-primary {
+        flex: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        padding: 0.48rem 0.7rem;
+        border-radius: 8px;
+        background: #0F172A;
+        color: #FFFFFF;
+        font-size: 0.76rem;
+        font-weight: 600;
+        text-decoration: none;
+        border: none;
+        cursor: pointer;
+      }
+      [data-theme="dark"] .hw-btn-primary {
+        background: #C5A059;
+        color: #0B1220;
+      }
+      .hw-btn-sec {
+        padding: 0.48rem 0.7rem;
+        border-radius: 8px;
+        border: 1px solid var(--border, rgba(15, 23, 42, 0.16));
+        background: var(--bg-surface, #F8FAFC);
+        color: var(--text-primary, #0F172A);
+        font-size: 0.75rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .hw-more-wrap {
+        text-align: center;
+        margin-top: 1.25rem;
+      }
+      .hw-more-btn {
+        padding: 0.65rem 1.45rem;
+        border-radius: 999px;
+        border: 1px solid var(--border, rgba(15, 23, 42, 0.18));
+        background: var(--bg-elevated, #FFFFFF);
+        color: var(--text-primary, #0F172A);
+        font-size: 0.84rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .hw-more-btn:hover {
+        border-color: var(--gold, #B48A3E);
+      }
+
+      /* Lightbox Modal */
+      .hw-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 9990;
+        background: rgba(8, 15, 28, 0.8);
+        backdrop-filter: blur(6px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+      }
+      .hw-modal {
+        background: var(--bg-elevated, #FFFFFF);
+        color: var(--text-primary, #0F172A);
+        width: min(880px, 100%);
+        max-height: 92vh;
+        border-radius: 16px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 28px 64px rgba(0, 0, 0, 0.45);
+      }
+      .hw-modal-hdr {
+        padding: 0.9rem 1.15rem;
+        border-bottom: 1px solid var(--border, rgba(15, 23, 42, 0.1));
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+      }
+      .hw-modal-stage {
+        background: #FFFFFF;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 12px;
+        min-height: 300px;
+        max-height: 58vh;
+        overflow: hidden;
+      }
+      .hw-modal-stage img {
+        max-width: 100%;
+        max-height: 54vh;
+        object-fit: contain;
+        border-radius: 8px;
+      }
+      .hw-modal-thumbs {
+        display: flex;
+        gap: 0.5rem;
+        padding: 0.7rem 1.15rem;
+        overflow-x: auto;
+        border-top: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+        background: var(--bg-surface, #F8FAFC);
+      }
+      .hw-thumb {
+        width: 78px;
+        height: 54px;
+        border-radius: 7px;
+        border: 2px solid transparent;
+        overflow: hidden;
+        cursor: pointer;
+        flex-shrink: 0;
+        background: #FFFFFF;
+        padding: 0;
+      }
+      .hw-thumb.is-active { border-color: #B48A3E; }
+      .hw-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .hw-modal-ftr {
+        padding: 0.85rem 1.15rem;
+        border-top: 1px solid var(--border, rgba(15, 23, 42, 0.1));
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function openGalleryModal(item) {
+    const existing = document.getElementById('hw-gallery-modal');
+    if (existing) existing.remove();
+
+    const imgs = [];
+    if (item.planImg) imgs.push({ url: hiResUrl(item.planImg), label: '📐 Verified Floor Plan (間取り図)' });
+    const seenBase = new Set(item.planImg ? [item.planImg.split('&w=')[0]] : []);
+    const extras = [item.img].concat(item.imgs || []).filter(Boolean);
+    extras.forEach((u, idx) => {
+      const b = u.split('&w=')[0];
+      if (!seenBase.has(b)) {
+        seenBase.add(b);
+        imgs.push({ url: hiResUrl(u), label: idx === 0 ? '🏠 Property Photo' : `📷 Photo ${idx + 1}` });
+      }
+    });
+    if (!imgs.length) return;
+
+    let activeIdx = 0;
+    const backdrop = document.createElement('div');
+    backdrop.id = 'hw-gallery-modal';
+    backdrop.className = 'hw-modal-backdrop';
+    backdrop.setAttribute('data-testid', 'house-gallery-modal');
+    backdrop.innerHTML = `
+      <div class="hw-modal" role="dialog" aria-modal="true">
+        <div class="hw-modal-hdr">
+          <div>
+            <div style="font-size:0.72rem;font-weight:700;color:#9A7328;text-transform:uppercase;letter-spacing:0.06em;">${esc(item.city)} · ${esc(item.layout)} · ${fmtMoneyMan(item.priceMan)}</div>
+            <div style="font-size:0.95rem;font-weight:700;">${esc(item.title)}</div>
+          </div>
+          <button type="button" class="hw-btn-sec" id="hw-modal-close" aria-label="Close">✕ Close</button>
+        </div>
+        <div class="hw-modal-stage">
+          <img id="hw-modal-main-img" src="${esc(imgs[0].url)}" alt="${esc(imgs[0].label)}" referrerpolicy="no-referrer" />
+        </div>
+        <div style="text-align:center;font-size:0.76rem;font-weight:600;padding:0.35rem 1rem;color:var(--text-secondary,#64748B);" id="hw-modal-caption">${esc(imgs[0].label)}</div>
+        ${imgs.length > 1 ? `
+          <div class="hw-modal-thumbs">
+            ${imgs.map((im, i) => `
+              <button type="button" class="hw-thumb${i === 0 ? ' is-active' : ''}" data-hw-thumb="${i}" title="${esc(im.label)}">
+                <img src="${esc(im.url)}" alt="${esc(im.label)}" referrerpolicy="no-referrer" />
+              </button>
+            `).join('')}
+          </div>
+        ` : ''}
+        <div class="hw-modal-ftr">
+          <div style="font-size:0.78rem;color:var(--text-secondary,#64748B);">
+            Land ${item.landSqm ? item.landSqm.toFixed(1) + ' m² (' + item.landTsubo + ' tsubo)' : '—'} ·
+            Building ${item.bldgSqm ? item.bldgSqm.toFixed(1) + ' m²' : '—'} ·
+            Built ${esc(item.built || '—')}
+          </div>
+          <a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" class="hw-btn-primary" style="flex:0 0 auto;padding:0.52rem 1rem;">Open Official SUUMO Listing ↗</a>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(backdrop);
+
+    const close = () => backdrop.remove();
+    backdrop.addEventListener('click', e => {
+      if (e.target === backdrop) close();
+    });
+    backdrop.querySelector('#hw-modal-close').addEventListener('click', close);
+    backdrop.querySelectorAll('[data-hw-thumb]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeIdx = Number(btn.getAttribute('data-hw-thumb'));
+        backdrop.querySelector('#hw-modal-main-img').src = imgs[activeIdx].url;
+        backdrop.querySelector('#hw-modal-caption').textContent = imgs[activeIdx].label;
+        backdrop.querySelectorAll('[data-hw-thumb]').forEach((b, j) => b.classList.toggle('is-active', j === activeIdx));
+      });
+    });
+  }
+
+  function filterAndSort(allHouses) {
+    const q = ui.query.trim().toLowerCase();
+    const filtered = allHouses.filter(h => {
+      if (ui.category !== 'all' && !(h.tags || []).includes(ui.category)) return false;
+      if (ui.region !== 'all' && h.region !== ui.region) return false;
+      if (ui.budget === 'u50' && h.priceMan > 5000) return false;
+      if (ui.budget === '50-100' && (h.priceMan < 5000 || h.priceMan > 10000)) return false;
+      if (ui.budget === '100-200' && (h.priceMan < 10000 || h.priceMan > 20000)) return false;
+      if (ui.budget === '200p' && h.priceMan < 20000) return false;
+      if (q) {
+        const hay = `${h.title} ${h.city} ${h.address} ${h.station} ${h.layout}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      if (ui.sort === 'price-asc') return a.priceMan - b.priceMan;
+      if (ui.sort === 'price-desc') return b.priceMan - a.priceMan;
+      if (ui.sort === 'land-desc') return (b.landSqm || 0) - (a.landSqm || 0);
+      if (ui.sort === 'bldg-desc') return (b.bldgSqm || 0) - (a.bldgSqm || 0);
+      if (ui.sort === 'built-desc') return (b.builtYear || 0) - (a.builtYear || 0) || a.priceMan - b.priceMan;
+      return (b.score || 0) - (a.score || 0) || (b.planImg ? 1 : 0) - (a.planImg ? 1 : 0) || a.priceMan - b.priceMan;
+    });
+    return filtered;
+  }
+
+  function median(nums) {
+    if (!nums.length) return 0;
+    const s = nums.slice().sort((a, b) => a - b);
+    const m = Math.floor(s.length / 2);
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+
+  function renderCard(h, idx) {
+    const hasPlan = Boolean(h.planImg);
+    const hasPhoto = Boolean(h.img);
+    const firstSrc = hasPlan ? h.planImg : h.img;
+    const regMeta = REGION_META[h.region] || { label: h.region };
+    const tagsHtml = (h.tags || []).map(t => {
+      if (t === 'waterfront') return '<span class="hw-tag hw-tag-wf">🌊 Waterfront</span>';
+      if (t === 'designer') return '<span class="hw-tag hw-tag-des">🏛️ Designer</span>';
+      if (t === 'luxury') return '<span class="hw-tag hw-tag-lux">✨ ¥100M+</span>';
+      if (t === 'new') return '<span class="hw-tag hw-tag-new">🏗️ New</span>';
+      return '';
+    }).join('');
+
+    const unitPx = h.landSqm > 0
+      ? `${fmtMoneyMan(h.priceMan / (h.landSqm / 3.305785))} / tsubo`
+      : (h.bldgSqm > 0 ? `${fmtMoneyMan(h.priceMan / h.bldgSqm)} / m²` : '');
+
+    return `
+      <article class="hw-card" data-testid="house-card" data-house-idx="${idx}">
+        <div class="hw-media${hasPlan ? ' is-plan' : ''}" data-hw-open="${idx}" data-showing="${hasPlan ? 'plan' : 'photo'}">
+          ${firstSrc
+            ? `<img src="${esc(firstSrc)}" alt="${esc(h.title)}" loading="lazy" referrerpolicy="no-referrer" />`
+            : `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#94A3B8;font-size:0.8rem;">No Preview Image</div>`}
+          <div class="hw-badge-stack">${tagsHtml}</div>
+          ${hasPlan && hasPhoto
+            ? `<button type="button" class="hw-flip-btn" data-hw-flip="${idx}" title="Switch between Floor Plan and Exterior/Interior Photo">📷 Photo ⇄</button>`
+            : ''}
+          <button type="button" class="hw-plan-pill" data-hw-open="${idx}">${hasPlan ? '📐 Floor Plan' : '📷 Photos'}</button>
+        </div>
+        <div class="hw-body">
+          <div class="hw-region-line">
+            <span>${esc(regMeta.label)} · ${esc(h.city)}</span>
+            <span>${esc(h.source || 'SUUMO')}</span>
+          </div>
+          <h3 class="hw-card-title" title="${esc(h.title)}">${esc(h.title)}</h3>
+          <div class="hw-price-row">
+            <span class="hw-price">${fmtMoneyMan(h.priceMan)}</span>
+            <span class="hw-unit-px">${esc(unitPx)}</span>
+          </div>
+          <div class="hw-specs">
+            <div class="hw-spec-item"><span class="hw-spec-k">Land</span><span class="hw-spec-v">${h.landSqm ? `${h.landSqm.toFixed(1)} m² (${h.landTsubo}t)` : '—'}</span></div>
+            <div class="hw-spec-item"><span class="hw-spec-k">Building</span><span class="hw-spec-v">${h.bldgSqm ? `${h.bldgSqm.toFixed(1)} m²` : '—'}</span></div>
+            <div class="hw-spec-item"><span class="hw-spec-k">Layout</span><span class="hw-spec-v">${esc(h.layout || '—')}</span></div>
+            <div class="hw-spec-item"><span class="hw-spec-k">Built</span><span class="hw-spec-v">${esc(h.built || '—')}</span></div>
+          </div>
+          <div class="hw-loc">
+            <div>📍 ${esc(h.address)}</div>
+            ${h.station ? `<div>🚆 ${esc(h.station)}</div>` : ''}
+          </div>
+          <div class="hw-actions">
+            <a href="${esc(h.url)}" target="_blank" rel="noopener noreferrer" class="hw-btn-primary">Official SUUMO Listing ↗</a>
+            <button type="button" class="hw-btn-sec" data-hw-open="${idx}">${hasPlan ? '📐 Plan' : '📷 View'}</button>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderWorkspace(root) {
+    injectStyles();
+    if (!housesData) {
+      root.innerHTML = `
+        <div class="hw-hero">
+          <div class="hw-eyebrow">Private Office Curated Detached Inventory</div>
+          <h2 class="hw-title">Waterfront &amp; Designer Houses</h2>
+          <p class="hw-sub">Loading verified waterfront villas and architect-designed houses across Shonan, Yokohama Bay, Tokyo Bay, and Chiba/Boso Coast…</p>
+        </div>
+      `;
+      loadData().then(() => {
+        if (KWI.state.tab === 'houses') renderWorkspace(root);
+      });
+      return;
+    }
+
+    const all = housesData.houses || [];
+    const stats = housesData.stats || {};
+    const fresh = fmtFreshness(housesData.updatedAt);
+    const filtered = filterAndSort(all);
+    const visible = ui.showAll ? filtered : filtered.slice(0, 24);
+    const medPrice = median(filtered.map(h => h.priceMan).filter(Boolean));
+
+    const catCounts = {
+      all: all.length,
+      waterfront: all.filter(h => (h.tags || []).includes('waterfront')).length,
+      designer: all.filter(h => (h.tags || []).includes('designer')).length,
+      luxury: all.filter(h => (h.tags || []).includes('luxury')).length,
+      new: all.filter(h => (h.tags || []).includes('new')).length,
+    };
+
+    root.innerHTML = `
+      <section class="hw-hero" data-testid="houses-hero">
+        <div class="hw-hero-top">
+          <div>
+            <div class="hw-eyebrow">Private Office · Curated Detached Residences</div>
+            <h2 class="hw-title">Waterfront &amp; Designer Houses</h2>
+            <p class="hw-sub">Live detached residences across Shonan Coast (Kamakura, Zushi, Hayama, Enoshima), Yokohama Bay &amp; Bluff, Tokyo Bay designer wards, and Chiba/Boso Coast — verified <code>間取り図</code> floor plans shown first, updated automatically every morning.</p>
+          </div>
+          <div class="hw-fresh ${fresh.cls}" data-testid="houses-freshness"><span class="dot"></span><span>${esc(fresh.text)}</span></div>
+        </div>
+        <div class="hw-kpi-grid">
+          <div class="hw-kpi">
+            <div class="hw-kpi-lbl">Curated Inventory</div>
+            <div class="hw-kpi-val">${(stats.total || all.length).toLocaleString()}</div>
+            <div class="hw-kpi-note">${(stats.withFloorPlan || 0).toLocaleString()} verified floor plans</div>
+          </div>
+          <div class="hw-kpi">
+            <div class="hw-kpi-lbl">Waterfront &amp; Ocean View</div>
+            <div class="hw-kpi-val">${catCounts.waterfront.toLocaleString()}</div>
+            <div class="hw-kpi-note">Shonan · Yokohama · Boso</div>
+          </div>
+          <div class="hw-kpi">
+            <div class="hw-kpi-lbl">Designer &amp; Architect</div>
+            <div class="hw-kpi-val">${catCounts.designer.toLocaleString()}</div>
+            <div class="hw-kpi-note">Custom · Garage · Rooftop · RC</div>
+          </div>
+          <div class="hw-kpi">
+            <div class="hw-kpi-lbl">Filtered Median Price</div>
+            <div class="hw-kpi-val">${medPrice ? fmtMoneyMan(medPrice) : '—'}</div>
+            <div class="hw-kpi-note">${filtered.length.toLocaleString()} matching homes</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="hw-toolbar" data-testid="houses-toolbar">
+        <div class="hw-cat-row" role="group" aria-label="House Categories">
+          ${[
+            ['all', 'All Curated'],
+            ['waterfront', '🌊 Waterfront & Ocean View'],
+            ['designer', '🏛️ Designer & Architect'],
+            ['luxury', '✨ Luxury Villas (¥100M+)'],
+            ['new', '🏗️ New Build'],
+          ].map(([k, lbl]) => `
+            <button type="button" class="hw-cat-pill${ui.category === k ? ' is-active' : ''}" data-hw-cat="${k}" data-testid="hw-cat-${k}">
+              <span>${lbl}</span><span class="hw-cat-cnt">${catCounts[k]}</span>
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="hw-controls-row">
+          <input type="search" id="hw-search" class="hw-input" placeholder="Search city, station, or keyword (e.g. Hayama, 鎌倉, ガレージ, 海)…" value="${esc(ui.query)}" data-testid="hw-search" />
+          <select id="hw-region" class="hw-select" data-testid="hw-region" aria-label="Region">
+            <option value="all"${ui.region === 'all' ? ' selected' : ''}>All Kanto Regions</option>
+            <option value="shonan"${ui.region === 'shonan' ? ' selected' : ''}>Shonan Coast (Kamakura · Zushi · Hayama · Enoshima)</option>
+            <option value="yokohama"${ui.region === 'yokohama' ? ' selected' : ''}>Yokohama Bay &amp; Bluff</option>
+            <option value="tokyo-bay"${ui.region === 'tokyo-bay' ? ' selected' : ''}>Tokyo Bay Designer (Minato · Koto · Shinagawa)</option>
+            <option value="chiba"${ui.region === 'chiba' ? ' selected' : ''}>Chiba / Boso Coast</option>
+          </select>
+          <select id="hw-budget" class="hw-select" data-testid="hw-budget" aria-label="Budget">
+            <option value="all"${ui.budget === 'all' ? ' selected' : ''}>Any Budget</option>
+            <option value="u50"${ui.budget === 'u50' ? ' selected' : ''}>Up to ¥50M</option>
+            <option value="50-100"${ui.budget === '50-100' ? ' selected' : ''}>¥50M – ¥100M</option>
+            <option value="100-200"${ui.budget === '100-200' ? ' selected' : ''}>¥100M – ¥200M</option>
+            <option value="200p"${ui.budget === '200p' ? ' selected' : ''}>¥200M+ Trophy Villas</option>
+          </select>
+          <select id="hw-sort" class="hw-select" data-testid="hw-sort" aria-label="Sort">
+            <option value="featured"${ui.sort === 'featured' ? ' selected' : ''}>Sort: Featured (Designer &amp; Waterfront)</option>
+            <option value="price-asc"${ui.sort === 'price-asc' ? ' selected' : ''}>Price: Low → High</option>
+            <option value="price-desc"${ui.sort === 'price-desc' ? ' selected' : ''}>Price: High → Low</option>
+            <option value="land-desc"${ui.sort === 'land-desc' ? ' selected' : ''}>Land Area: Largest First</option>
+            <option value="bldg-desc"${ui.sort === 'bldg-desc' ? ' selected' : ''}>Building Area: Largest First</option>
+            <option value="built-desc"${ui.sort === 'built-desc' ? ' selected' : ''}>Newest Built First</option>
+          </select>
+        </div>
+      </section>
+
+      <div class="hw-meta-bar">
+        <div>Showing <strong>${visible.length}</strong> of <strong>${filtered.length}</strong> curated houses · Floor plan shown first when verified</div>
+        <div class="hw-portal-links">
+          <span>Official Portals:</span>
+          <a class="hw-portal-chip" href="https://suumo.jp/chukoikkodate/kanagawa/sc_kamakura/" target="_blank" rel="noopener noreferrer">SUUMO Shonan ↗</a>
+          <a class="hw-portal-chip" href="https://www.homes.co.jp/kodate/kanagawa/list/" target="_blank" rel="noopener noreferrer">LIFULL HOME'S ↗</a>
+          <a class="hw-portal-chip" href="https://www.athome.co.jp/kodate/kanagawa/list/" target="_blank" rel="noopener noreferrer">At Home ↗</a>
+          <a class="hw-portal-chip" href="https://www.rehouse.co.jp/buy/kodate/" target="_blank" rel="noopener noreferrer">Mitsui Rehouse ↗</a>
+        </div>
+      </div>
+
+      ${visible.length ? `
+        <div class="hw-grid" data-testid="houses-grid">
+          ${visible.map((h, i) => renderCard(h, i)).join('')}
+        </div>
+      ` : `
+        <div class="kwi-card" style="text-align:center;padding:2.5rem 1.5rem;">
+          <div style="font-size:1.1rem;font-weight:700;margin-bottom:0.4rem;">No houses match these filters</div>
+          <div style="font-size:0.84rem;color:var(--text-secondary,#64748B);margin-bottom:1rem;">Try broadening your budget, region, or category selection.</div>
+          <button type="button" class="hw-more-btn" id="hw-reset-filters">Reset All Filters</button>
+        </div>
+      `}
+
+      ${!ui.showAll && filtered.length > 24 ? `
+        <div class="hw-more-wrap">
+          <button type="button" class="hw-more-btn" id="hw-show-all" data-testid="hw-show-all">Show All ${filtered.length} Houses ↓</button>
+        </div>
+      ` : ''}
+    `;
+
+    // Bind events
+    root.querySelectorAll('[data-hw-cat]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        ui.category = btn.getAttribute('data-hw-cat');
+        ui.showAll = false;
+        renderWorkspace(root);
+      });
+    });
+
+    const regEl = root.querySelector('#hw-region');
+    if (regEl) regEl.addEventListener('change', () => { ui.region = regEl.value; ui.showAll = false; renderWorkspace(root); });
+
+    const budEl = root.querySelector('#hw-budget');
+    if (budEl) budEl.addEventListener('change', () => { ui.budget = budEl.value; ui.showAll = false; renderWorkspace(root); });
+
+    const sortEl = root.querySelector('#hw-sort');
+    if (sortEl) sortEl.addEventListener('change', () => { ui.sort = sortEl.value; renderWorkspace(root); });
+
+    const searchEl = root.querySelector('#hw-search');
+    if (searchEl) {
+      let timer = null;
+      searchEl.addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          ui.query = searchEl.value;
+          ui.showAll = false;
+          renderWorkspace(root);
+          const nextSearch = root.querySelector('#hw-search');
+          if (nextSearch) {
+            nextSearch.focus();
+            nextSearch.setSelectionRange(nextSearch.value.length, nextSearch.value.length);
+          }
+        }, 160);
+      });
+    }
+
+    const resetBtn = root.querySelector('#hw-reset-filters');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        ui.category = 'all'; ui.region = 'all'; ui.budget = 'all'; ui.query = ''; ui.showAll = false;
+        renderWorkspace(root);
+      });
+    }
+
+    const moreBtn = root.querySelector('#hw-show-all');
+    if (moreBtn) {
+      moreBtn.addEventListener('click', () => {
+        ui.showAll = true;
+        renderWorkspace(root);
+      });
+    }
+
+    // Inline flip between Floor Plan and Exterior/Interior Photo
+    root.querySelectorAll('[data-hw-flip]').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        const idx = Number(btn.getAttribute('data-hw-flip'));
+        const item = visible[idx];
+        const media = btn.closest('.hw-media');
+        if (!item || !media) return;
+        const img = media.querySelector('img');
+        const showing = media.getAttribute('data-showing');
+        if (showing === 'plan' && item.img) {
+          img.src = item.img;
+          media.classList.remove('is-plan');
+          media.setAttribute('data-showing', 'photo');
+          btn.textContent = '📐 Plan ⇄';
+        } else if (item.planImg) {
+          img.src = item.planImg;
+          media.classList.add('is-plan');
+          media.setAttribute('data-showing', 'plan');
+          btn.textContent = '📷 Photo ⇄';
+        }
+      });
+    });
+
+    // High-res Lightbox Modal
+    root.querySelectorAll('[data-hw-open]').forEach(el => {
+      el.addEventListener('click', e => {
+        if (e.target.closest('[data-hw-flip]')) return;
+        const idx = Number(el.getAttribute('data-hw-open'));
+        const item = visible[idx];
+        if (item) openGalleryModal(item);
+      });
+    });
+  }
+
+  KWI.tabs = KWI.tabs || {};
+  KWI.tabs.houses = {
+    render: renderWorkspace,
+    bind: function () {},
+    onHydrated: function () {},
+  };
+
+  // Preload silently in background so switching to the tab feels instantaneous
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => { setTimeout(loadData, 400); });
+  } else {
+    setTimeout(loadData, 400);
+  }
+})(window.KWI || (window.KWI = {}));

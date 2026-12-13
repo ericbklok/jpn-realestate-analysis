@@ -1203,23 +1203,25 @@ svg text {
           </div>
         </div>
 
-        <!-- Row 2: 5 Cohesive Workspace Tabs -->
+        <!-- Row 2: 6 Cohesive Workspace Tabs -->
         <nav class="kwi-tabs no-scrollbar" role="tablist" aria-label="Workspaces">
           <button type="button" role="tab" aria-selected="true"  data-tab="atlas"     data-testid="tab-atlas"     class="kwi-tab is-active">Waterfront Atlas</button>
           <button type="button" role="tab" aria-selected="false" data-tab="arbitrage" data-testid="tab-arbitrage" class="kwi-tab">Arbitrage &amp; Dual-Living</button>
           <button type="button" role="tab" aria-selected="false" data-tab="wangan"    data-testid="tab-wangan"    class="kwi-tab">Tokyo Bay &amp; Yokohama Towers</button>
           <button type="button" role="tab" aria-selected="false" data-tab="coastal"   data-testid="tab-coastal"   class="kwi-tab">Coastal Land &amp; Build</button>
+          <button type="button" role="tab" aria-selected="false" data-tab="houses"    data-testid="tab-houses"    class="kwi-tab">Waterfront &amp; Designer Houses</button>
           <button type="button" role="tab" aria-selected="false" data-tab="trends"    data-testid="tab-trends"    class="kwi-tab">10Y Macro Trends</button>
         </nav>
       </div>
     </header>
 
-    <!-- 5 Workspace Mount Roots -->
+    <!-- 6 Workspace Mount Roots -->
     <main id="app-root" class="kwi-main kwi-container" role="main">
       <section id="view-atlas"     data-testid="view-atlas"     class="kwi-view" aria-live="polite"></section>
       <section id="view-arbitrage" data-testid="view-arbitrage" class="kwi-view hidden" hidden aria-live="polite"></section>
       <section id="view-wangan"    data-testid="view-wangan"    class="kwi-view hidden" hidden aria-live="polite"></section>
       <section id="view-coastal"   data-testid="view-coastal"   class="kwi-view hidden" hidden aria-live="polite"></section>
+      <section id="view-houses"    data-testid="view-houses"    class="kwi-view hidden" hidden aria-live="polite"></section>
       <section id="view-trends"    data-testid="view-trends"    class="kwi-view hidden" hidden aria-live="polite"></section>
     </main>
 
@@ -1296,7 +1298,7 @@ window.__TIER2_B64__ = "H4sIAC32HWsC/+y92Y4kO5Il+C/32ZHgJiQ1f6WQD9U1GKCBBnrQPcA8
     STORAGE_PREFIX: 'kwi_v1_',
   };
 
-  KWI.TAB_ORDER = ['atlas', 'arbitrage', 'wangan', 'coastal', 'trends'];
+  KWI.TAB_ORDER = ['atlas', 'arbitrage', 'wangan', 'coastal', 'houses', 'trends'];
   KWI.TAB_META = {
     atlas: {
       id: 'atlas',
@@ -1321,6 +1323,12 @@ window.__TIER2_B64__ = "H4sIAC32HWsC/+y92Y4kO5Il+C/32ZHgJiQ1f6WQD9U1GKCBBnrQPcA8
       label: 'Coastal Land & Build',
       shortLabel: 'Coastal',
       subtitle: '11 Cities, 398 Districts, BCR/FAR Legal Envelope & Valuation Lab',
+    },
+    houses: {
+      id: 'houses',
+      label: 'Waterfront & Designer Houses',
+      shortLabel: 'Houses',
+      subtitle: 'Curated Ocean-View & Architect-Designed Detached Homes Across Kanto',
     },
     trends: {
       id: 'trends',
@@ -5355,6 +5363,7 @@ const st={zoom:'all',layer:'price',showTransit:true,selected:{type:'tower',id:'b
   <script src="assets/tower_facilities_reviews.js"></script>
   <script src="assets/macro_lab.js"></script>
   <script src="assets/live_listings.js"></script>
+  <script src="assets/houses_workspace.js"></script>
   <script src="assets/private_gate.js"></script>
   <script src="assets/deal_alerts.js"></script>
 </body>
