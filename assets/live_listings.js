@@ -269,14 +269,11 @@
     const F = KWI.fmt;
     const planUrl = it.planImg || '';
     const rawList = Array.isArray(it.imgs) && it.imgs.length ? it.imgs.slice() : [it.img, it.img2].filter(Boolean);
-    if (planUrl && !rawList.some(u => u.split('&w=')[0] === planUrl.split('&w=')[0])) rawList.unshift(planUrl);
-    const gallery = rawList.length ? rawList : [fallbackImg];
+    const deduped = rawList.filter(u => !planUrl || u.split('&w=')[0] !== planUrl.split('&w=')[0]);
+    if (planUrl) deduped.unshift(planUrl);
+    const gallery = deduped.length ? deduped : [fallbackImg];
 
     let activeIdx = 0;
-    if (startOnPlan && planUrl) {
-      const pi = gallery.findIndex(u => u.split('&w=')[0] === planUrl.split('&w=')[0]);
-      if (pi >= 0) activeIdx = pi;
-    }
 
     const rateTxt = it.psqm ? F.psqm(it.psqm) : F.ptsubo(it.ptsubo);
     const specs = it.psqm
@@ -431,11 +428,12 @@
         const media = btn.closest('.ll-media');
         const img = media && media.querySelector('img');
         if (!img) return;
-        const showingPlan = btn.dataset.showingPlan === '1';
-        img.src = showingPlan ? btn.dataset.img1 : btn.dataset.img2;
-        btn.dataset.showingPlan = showingPlan ? '0' : '1';
-        media.classList.toggle('is-plan', !showingPlan);
-        btn.textContent = showingPlan ? (btn.dataset.planLbl || '📐 Floor Plan ⇄') : '📷 Main Photo ⇄';
+        const showingAlt = btn.dataset.showingAlt === '1';
+        img.src = showingAlt ? btn.dataset.img1 : btn.dataset.img2;
+        btn.dataset.showingAlt = showingAlt ? '0' : '1';
+        const isNowPlan = showingAlt ? (btn.dataset.firstIsPlan === '1') : (btn.dataset.firstIsPlan !== '1');
+        media.classList.toggle('is-plan', isNowPlan);
+        btn.textContent = showingAlt ? (btn.dataset.altLbl || '📷 Photo ⇄') : (btn.dataset.planLbl || '📐 Floor Plan ⇄');
       });
     });
   }
@@ -492,16 +490,18 @@
     const cardsHtml = items.length
       ? `<div class="ll-grid">${items.map((it, idx) => {
           const badge = dealBadge(it.psqm, tower.p25, tower.p75);
-          const photo1 = it.img || fallbackImg;
+          const altPhoto = it.img || fallbackImg;
           const planImg = it.planImg || '';
           const hasPlan = Boolean(planImg);
-          const photoCount = Array.isArray(it.imgs) && it.imgs.length ? it.imgs.length : (hasPlan ? 2 : 1);
+          const firstImg = hasPlan ? planImg : altPhoto;
+          const hasAlt = hasPlan && Boolean(altPhoto && altPhoto.split('&w=')[0] !== planImg.split('&w=')[0]);
+          const photoCount = Array.isArray(it.imgs) && it.imgs.length ? it.imgs.length : (hasAlt ? 2 : 1);
           return (
             `<article class="ll-card" data-ll-price="${it.priceMan}" data-ll-size="${it.areaSqm}" data-ll-psqm="${it.psqm}">` +
-              `<div class="ll-media" data-ll-open-plan="${idx}" title="Click to inspect ${hasPlan ? 'Floor Plan &amp; Photos' : 'Listing Photos'}">` +
-                `<img src="${esc(photo1)}" alt="${esc(it.title || tower.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(fallbackImg)}';" />` +
+              `<div class="ll-media${hasPlan ? ' is-plan' : ''}" data-ll-open-plan="${idx}" title="Click to zoom ${hasPlan ? 'Floor Plan &amp; Photos' : 'Listing Photos'}">` +
+                `<img src="${esc(firstImg)}" alt="${esc(it.title || tower.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(fallbackImg)}';" />` +
                 `<span class="kwi-badge ${badge.cls} ll-media-badge">${esc(badge.label)}</span>` +
-                (hasPlan ? `<button type="button" class="ll-media-flip" data-ll-flip="1" data-plan-lbl="📐 Floor Plan ⇄" data-img1="${esc(photo1)}" data-img2="${esc(planImg)}">📐 Floor Plan ⇄</button>` : '') +
+                (hasAlt ? `<button type="button" class="ll-media-flip" data-ll-flip="1" data-first-is-plan="1" data-alt-lbl="📷 Photo ⇄" data-plan-lbl="📐 Floor Plan ⇄" data-img1="${esc(planImg)}" data-img2="${esc(altPhoto)}">📷 Photo ⇄</button>` : '') +
                 `<span class="ll-media-cnt">${photoCount} img${photoCount === 1 ? '' : 's'}</span>` +
               `</div>` +
               `<div class="ll-body">` +
@@ -630,16 +630,18 @@
     const cardsHtml = items.length
       ? `<div class="ll-grid">${items.map((it, idx) => {
           const badge = dealBadge(it.ptsubo, p25T, p75T);
-          const photo1 = it.img || fallbackImg;
+          const altPhoto = it.img || fallbackImg;
           const planImg = it.planImg || '';
           const hasPlan = Boolean(planImg);
-          const photoCount = Array.isArray(it.imgs) && it.imgs.length ? it.imgs.length : (hasPlan ? 2 : 1);
+          const firstImg = hasPlan ? planImg : altPhoto;
+          const hasAlt = hasPlan && Boolean(altPhoto && altPhoto.split('&w=')[0] !== planImg.split('&w=')[0]);
+          const photoCount = Array.isArray(it.imgs) && it.imgs.length ? it.imgs.length : (hasAlt ? 2 : 1);
           return (
             `<article class="ll-card" data-ll-price="${it.priceMan}" data-ll-size="${it.areaSqm}" data-ll-ptsubo="${it.ptsubo}">` +
-              `<div class="ll-media" data-ll-open-plan="${idx}" title="Click to inspect ${hasPlan ? 'Plot Plan &amp; Photos' : 'Lot Photos'}">` +
-                `<img src="${esc(photo1)}" alt="${esc(it.title || city.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(fallbackImg)}';" />` +
+              `<div class="ll-media${hasPlan ? ' is-plan' : ''}" data-ll-open-plan="${idx}" title="Click to zoom ${hasPlan ? 'Plot Plan &amp; Photos' : 'Lot Photos'}">` +
+                `<img src="${esc(firstImg)}" alt="${esc(it.title || city.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(fallbackImg)}';" />` +
                 `<span class="kwi-badge ${badge.cls} ll-media-badge">${esc(badge.label)}</span>` +
-                (hasPlan ? `<button type="button" class="ll-media-flip" data-ll-flip="1" data-plan-lbl="📐 Plot Map ⇄" data-img1="${esc(photo1)}" data-img2="${esc(planImg)}">📐 Plot Map ⇄</button>` : '') +
+                (hasAlt ? `<button type="button" class="ll-media-flip" data-ll-flip="1" data-first-is-plan="1" data-alt-lbl="📷 Photo ⇄" data-plan-lbl="📐 Plot Map ⇄" data-img1="${esc(planImg)}" data-img2="${esc(altPhoto)}">📷 Photo ⇄</button>` : '') +
                 `<span class="ll-media-cnt">${photoCount} img${photoCount === 1 ? '' : 's'}</span>` +
               `</div>` +
               `<div class="ll-body">` +

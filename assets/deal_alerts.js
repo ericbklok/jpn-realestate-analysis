@@ -191,7 +191,7 @@
           layoutRank: layoutRank(it.layout),
           floor: it.floor || '',
           title: it.title || tw.name,
-          img: it.img || fallbackImg,
+          img: it.planImg || it.img || fallbackImg,
           fallbackImg,
           url: it.url,
         });
