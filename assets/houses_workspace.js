@@ -1,7 +1,8 @@
 /* ==========================================================================
    Kanto Waterfront Intelligence — Waterfront & Designer Houses Workspace
    Curated real detached houses (used & new) across Shonan, Yokohama Bay,
-   Tokyo Bay, and Chiba/Boso Coast, synced daily at 06:00 JST from SUUMO.
+   Tokyo Bay, and Chiba/Boso Coast, synced daily at 06:00 JST from SUUMO,
+   with institutional Peer-IQR & MLIT Land-Floor Valuation Analysis.
    ========================================================================== */
 (function (KWI) {
   'use strict';
@@ -13,16 +14,33 @@
     chiba: { label: 'Chiba / Boso Coast', sub: 'Ichinomiya · Onjuku · Kamogawa · Tateyama' },
   };
 
+  // Map scraped house city names to official MLIT coastal city codes in KWI.data.tier1.coastalCities
+  const CITY_TO_MLIT_CODE = {
+    'Kamakura': '14204',
+    'Fujisawa / Enoshima': '14205',
+    'Zushi': '14208',
+    'Hayama': '14301',
+    'Ichinomiya': '12421',
+    'Onjuku': '12443',
+    'Isumi': '12238',
+    'Kamogawa': '12223',
+    'Tateyama': '12205',
+    'Minamiboso': '12234',
+    'Futtsu': '12226',
+  };
+
   let housesData = null;
   let loadPromise = null;
 
   const ui = {
     category: 'all', // all | waterfront | designer | luxury | new
+    value: 'all',    // all | good-or-strong | strong | fair | premium | overpriced
     region: 'all',
     budget: 'all',   // all | u50 | 50-100 | 100-200 | 200p
-    sort: 'featured', // featured | price-asc | price-desc | land-desc | bldg-desc | built-desc
+    sort: 'featured', // featured | value-best | value-worst | price-asc | price-desc | land-desc | bldg-desc | built-desc
     query: '',
     showAll: false,
+    showMethod: false,
   };
 
   function esc(s) {
@@ -59,6 +77,148 @@
     return { text: `Updated ${days}d ago · Daily 06:00 JST`, cls: days <= 2 ? 'warm' : 'stale' };
   }
 
+  function quantile(sortedArr, p) {
+    if (!sortedArr.length) return 0;
+    const idx = (sortedArr.length - 1) * p;
+    const lo = Math.floor(idx);
+    const hi = Math.min(sortedArr.length - 1, lo + 1);
+    return sortedArr[lo] + (sortedArr[hi] - sortedArr[lo]) * (idx - lo);
+  }
+
+  function ageFactor(h) {
+    const yr = h.builtYear || 0;
+    if ((h.tags || []).includes('new') || yr >= 2024) return 1.0;
+    if (yr <= 0) return 0.55;
+    const age = Math.max(0, new Date().getFullYear() - yr);
+    return Math.max(0.18, 1.0 - age * 0.032);
+  }
+
+  function effectiveArea(h) {
+    const land = h.landSqm || 0;
+    const bldg = h.bldgSqm || 0;
+    return land * 0.6 + bldg * (0.4 + 0.6 * ageFactor(h));
+  }
+
+  function getMlitCityMedTsubo(cityName) {
+    const code = CITY_TO_MLIT_CODE[cityName];
+    if (!code) return 0;
+    const cities = (KWI.data && KWI.data.tier1 && KWI.data.tier1.coastalCities) || [];
+    const found = cities.find(c => c.code === code);
+    return found && found.medTsubo ? found.medTsubo : 0;
+  }
+
+  function enrichValuations(houses) {
+    const byCity = {};
+    const byRegion = {};
+
+    houses.forEach(h => {
+      const eff = effectiveArea(h);
+      const unit = eff > 10 && h.priceMan > 0 ? h.priceMan / eff : 0;
+      h._effArea = eff;
+      h._effUnit = unit;
+      if (unit > 0) {
+        (byCity[h.city] = byCity[h.city] || []).push(unit);
+        (byRegion[h.region] = byRegion[h.region] || []).push(unit);
+      }
+    });
+
+    const statsFor = arr => {
+      const s = arr.slice().sort((a, b) => a - b);
+      const p25 = quantile(s, 0.25);
+      const p50 = quantile(s, 0.50);
+      const p75 = quantile(s, 0.75);
+      return { n: s.length, p25, p50, p75, iqr: Math.max(1e-6, p75 - p25) };
+    };
+
+    const cityStats = {};
+    Object.keys(byCity).forEach(k => { cityStats[k] = statsFor(byCity[k]); });
+    const regStats = {};
+    Object.keys(byRegion).forEach(k => { regStats[k] = statsFor(byRegion[k]); });
+
+    houses.forEach(h => {
+      const useCity = cityStats[h.city] && cityStats[h.city].n >= 8;
+      const cohort = useCity ? cityStats[h.city] : regStats[h.region];
+      const cohortLabel = useCity ? `${h.city} peers (n=${cohort.n})` : `${(REGION_META[h.region] || {}).label || h.region} peers`;
+
+      const mlitTsubo = getMlitCityMedTsubo(h.city);
+      const mlitLandMan = mlitTsubo && h.landTsubo ? mlitTsubo * h.landTsubo : 0;
+
+      if (!cohort || !h._effUnit) {
+        h._val = {
+          tier: 'fair',
+          label: 'Live Ask',
+          shortLabel: 'Live Ask',
+          cls: 'hw-val-fair',
+          deltaPct: 0,
+          fairMan: h.priceMan,
+          iqrPos: 'Insufficient comps',
+          cohortLabel,
+          mlitLandMan,
+          verdict: 'Not enough area metadata to score against local detached house comps.',
+        };
+        return;
+      }
+
+      const deltaPct = ((h._effUnit - cohort.p50) / cohort.p50) * 100;
+      const fairMan = cohort.p50 * h._effArea;
+      const belowLandFloor = mlitLandMan > 0 && h.priceMan <= mlitLandMan * 1.05;
+
+      let tier, label, shortLabel, cls, iqrPos, verdict;
+      if ((h._effUnit < cohort.p25 && deltaPct <= -15) || (belowLandFloor && deltaPct <= -10)) {
+        tier = 'strong';
+        label = 'Strong Value';
+        shortLabel = 'Strong Value';
+        cls = 'hw-val-strong';
+        iqrPos = 'Below P25 (Bottom Quartile)';
+        verdict = belowLandFloor
+          ? `Asking price sits near or below the official MLIT land-only median (~${fmtMoneyMan(mlitLandMan)}) — you are effectively getting the structure for free.`
+          : `Priced ${Math.abs(Math.round(deltaPct))}% below age-adjusted ${cohortLabel}. Attractive discount vs comparable local detached homes.`;
+      } else if (deltaPct <= -5) {
+        tier = 'good';
+        label = 'Good Value';
+        shortLabel = 'Good Value';
+        cls = 'hw-val-good';
+        iqrPos = h._effUnit < cohort.p25 ? 'Below P25' : 'Lower Half of IQR';
+        verdict = `Asking ${Math.abs(Math.round(deltaPct))}% below ${cohortLabel} fair value. Solid pricing relative to land size and building age.`;
+      } else if (h._effUnit > cohort.p75 + 0.5 * cohort.iqr || deltaPct >= 35) {
+        tier = 'overpriced';
+        label = 'Overpriced';
+        shortLabel = 'Overpriced';
+        cls = 'hw-val-over';
+        iqrPos = 'Upper Outlier (>P75 + 0.5×IQR)';
+        verdict = `Asking +${Math.round(deltaPct)}% above ${cohortLabel}. Only justified by unobstructed oceanfront views, rare architect pedigree, or trophy micro-location — otherwise negotiate aggressively.`;
+      } else if (h._effUnit > cohort.p75 || deltaPct >= 15) {
+        tier = 'premium';
+        label = 'Premium Ask';
+        shortLabel = 'Premium Ask';
+        cls = 'hw-val-premium';
+        iqrPos = 'Above P75 (Top Quartile)';
+        verdict = `Asking +${Math.round(deltaPct)}% above ${cohortLabel}. Reflects a designer, ocean-view, or turnkey premium; verify views and finishes justify the spread.`;
+      } else {
+        tier = 'fair';
+        label = 'Fair Market';
+        shortLabel = 'Fair Market';
+        cls = 'hw-val-fair';
+        iqrPos = 'Inside IQR (P25–P75)';
+        verdict = `In line with ${cohortLabel} (${deltaPct >= 0 ? '+' : ''}${Math.round(deltaPct)}% vs fair value). Priced squarely within the local market band.`;
+      }
+
+      h._val = {
+        tier,
+        label,
+        shortLabel,
+        cls,
+        deltaPct,
+        fairMan,
+        iqrPos,
+        cohortLabel,
+        mlitLandMan,
+        belowLandFloor,
+        verdict,
+      };
+    });
+  }
+
   function loadData() {
     if (housesData) return Promise.resolve(housesData);
     if (!loadPromise) {
@@ -66,6 +226,7 @@
         .then(r => (r.ok ? r.json() : null))
         .then(d => {
           housesData = d || { updatedAt: '', stats: {}, houses: [] };
+          enrichValuations(housesData.houses || []);
           return housesData;
         })
         .catch(() => {
@@ -176,7 +337,7 @@
         margin-bottom: 0.25rem;
       }
       .hw-kpi-val {
-        font-size: 1.35rem;
+        font-size: 1.3rem;
         font-weight: 700;
         color: #FFFFFF;
         font-variant-numeric: tabular-nums;
@@ -185,6 +346,31 @@
         font-size: 0.72rem;
         color: #D4B475;
         margin-top: 0.15rem;
+      }
+
+      .hw-method-box {
+        background: var(--bg-elevated, #FFFFFF);
+        border: 1px solid rgba(180, 138, 62, 0.4);
+        border-left: 4px solid #B48A3E;
+        border-radius: 12px;
+        padding: 0.9rem 1.1rem;
+        margin-bottom: 1rem;
+        font-size: 0.8rem;
+        line-height: 1.55;
+        color: var(--text-primary, #0F172A);
+      }
+      .hw-method-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+        gap: 0.5rem;
+        margin-top: 0.6rem;
+      }
+      .hw-method-item {
+        background: var(--bg-surface, #F8FAFC);
+        border: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+        border-radius: 8px;
+        padding: 0.45rem 0.6rem;
+        font-size: 0.74rem;
       }
 
       .hw-toolbar {
@@ -209,7 +395,7 @@
         background: var(--bg-surface, #F8FAFC);
         color: var(--text-secondary, #475569);
         border-radius: 999px;
-        padding: 0.42rem 0.88rem;
+        padding: 0.42rem 0.85rem;
         font-size: 0.78rem;
         font-weight: 600;
         cursor: pointer;
@@ -240,10 +426,10 @@
 
       .hw-controls-row {
         display: grid;
-        grid-template-columns: 1.35fr 1fr 0.85fr 1fr;
-        gap: 0.65rem;
+        grid-template-columns: 1.15fr 0.95fr 0.85fr 0.85fr 1fr;
+        gap: 0.6rem;
       }
-      @media (max-width: 900px) {
+      @media (max-width: 1020px) {
         .hw-controls-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
       @media (max-width: 560px) {
@@ -251,12 +437,12 @@
       }
       .hw-input, .hw-select {
         width: 100%;
-        padding: 0.5rem 0.75rem;
+        padding: 0.5rem 0.72rem;
         border-radius: 9px;
         border: 1px solid var(--border, rgba(15, 23, 42, 0.15));
         background: var(--bg-surface, #FFFFFF);
         color: var(--text-primary, #0F172A);
-        font-size: 0.8rem;
+        font-size: 0.79rem;
         font-family: inherit;
       }
 
@@ -270,6 +456,20 @@
         font-size: 0.8rem;
         color: var(--text-secondary, #64748B);
       }
+      .hw-info-btn {
+        appearance: none;
+        border: 1px solid rgba(180, 138, 62, 0.45);
+        background: rgba(180, 138, 62, 0.1);
+        color: var(--text-primary, #0F172A);
+        border-radius: 999px;
+        padding: 0.22rem 0.65rem;
+        font-size: 0.73rem;
+        font-weight: 700;
+        cursor: pointer;
+        margin-left: 0.45rem;
+      }
+      .hw-info-btn:hover { background: rgba(180, 138, 62, 0.2); }
+
       .hw-portal-links {
         display: flex;
         align-items: center;
@@ -394,11 +594,61 @@
         cursor: pointer;
       }
 
+      /* Valuation Pills & Analysis Strip */
+      .hw-val-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.28rem;
+        padding: 0.2rem 0.55rem;
+        border-radius: 999px;
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .hw-val-strong { background: rgba(21, 128, 61, 0.14); color: #15803D; border: 1px solid rgba(21, 128, 61, 0.34); }
+      .hw-val-good   { background: rgba(13, 148, 136, 0.13); color: #0F766E; border: 1px solid rgba(13, 148, 136, 0.32); }
+      .hw-val-fair   { background: rgba(37, 99, 235, 0.11); color: #1D4ED8; border: 1px solid rgba(37, 99, 235, 0.28); }
+      .hw-val-premium{ background: rgba(180, 83, 9, 0.13); color: #B45309; border: 1px solid rgba(180, 83, 9, 0.32); }
+      .hw-val-over   { background: rgba(185, 28, 28, 0.13); color: #B91C1C; border: 1px solid rgba(185, 28, 28, 0.34); }
+      [data-theme="dark"] .hw-val-strong { background: rgba(34, 197, 94, 0.2); color: #4ADE80; }
+      [data-theme="dark"] .hw-val-good   { background: rgba(45, 212, 191, 0.18); color: #2DD4BF; }
+      [data-theme="dark"] .hw-val-fair   { background: rgba(96, 165, 250, 0.18); color: #93C5FD; }
+      [data-theme="dark"] .hw-val-premium{ background: rgba(251, 191, 36, 0.18); color: #FCD34D; }
+      [data-theme="dark"] .hw-val-over   { background: rgba(248, 113, 113, 0.2); color: #FCA5A5; }
+
+      .hw-val-strip {
+        background: var(--bg-surface, #F8FAFC);
+        border: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+        border-radius: 9px;
+        padding: 0.45rem 0.62rem;
+        font-size: 0.73rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.18rem;
+      }
+      .hw-val-strip-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.4rem;
+      }
+      .hw-val-floor {
+        font-size: 0.7rem;
+        color: var(--text-secondary, #64748B);
+      }
+      .hw-val-floor.is-steal {
+        color: #15803D;
+        font-weight: 700;
+      }
+      [data-theme="dark"] .hw-val-floor.is-steal { color: #4ADE80; }
+
       .hw-body {
         padding: 0.95rem 1.05rem 1rem;
         display: flex;
         flex-direction: column;
-        gap: 0.55rem;
+        gap: 0.52rem;
         flex: 1;
       }
       .hw-region-line {
@@ -413,7 +663,7 @@
         color: var(--gold, #9A7328);
       }
       .hw-card-title {
-        font-size: 0.92rem;
+        font-size: 0.91rem;
         font-weight: 700;
         line-height: 1.38;
         color: var(--text-primary, #0F172A);
@@ -425,28 +675,29 @@
       }
       .hw-price-row {
         display: flex;
-        align-items: baseline;
+        align-items: center;
         justify-content: space-between;
         gap: 0.5rem;
-        padding-bottom: 0.45rem;
+        flex-wrap: wrap;
+        padding-bottom: 0.4rem;
         border-bottom: 1px solid var(--border, rgba(15, 23, 42, 0.08));
       }
       .hw-price {
-        font-size: 1.25rem;
+        font-size: 1.24rem;
         font-weight: 800;
         color: var(--text-primary, #0F172A);
         font-variant-numeric: tabular-nums;
       }
       .hw-unit-px {
-        font-size: 0.73rem;
+        font-size: 0.72rem;
         color: var(--text-secondary, #64748B);
         font-variant-numeric: tabular-nums;
       }
       .hw-specs {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.35rem 0.6rem;
-        font-size: 0.76rem;
+        gap: 0.32rem 0.6rem;
+        font-size: 0.75rem;
       }
       .hw-spec-item {
         display: flex;
@@ -457,17 +708,17 @@
       .hw-spec-v { font-weight: 600; color: var(--text-primary, #0F172A); text-align: right; }
 
       .hw-loc {
-        font-size: 0.74rem;
+        font-size: 0.73rem;
         color: var(--text-secondary, #64748B);
         line-height: 1.4;
         margin-top: auto;
-        padding-top: 0.35rem;
+        padding-top: 0.3rem;
       }
       .hw-actions {
         display: flex;
         align-items: center;
         gap: 0.5rem;
-        margin-top: 0.4rem;
+        margin-top: 0.35rem;
       }
       .hw-btn-primary {
         flex: 1;
@@ -535,7 +786,7 @@
         width: min(880px, 100%);
         max-height: 92vh;
         border-radius: 16px;
-        overflow: hidden;
+        overflow-y: auto;
         display: flex;
         flex-direction: column;
         box-shadow: 0 28px 64px rgba(0, 0, 0, 0.45);
@@ -554,20 +805,20 @@
         align-items: center;
         justify-content: center;
         padding: 12px;
-        min-height: 300px;
-        max-height: 58vh;
+        min-height: 260px;
+        max-height: 48vh;
         overflow: hidden;
       }
       .hw-modal-stage img {
         max-width: 100%;
-        max-height: 54vh;
+        max-height: 45vh;
         object-fit: contain;
         border-radius: 8px;
       }
       .hw-modal-thumbs {
         display: flex;
         gap: 0.5rem;
-        padding: 0.7rem 1.15rem;
+        padding: 0.65rem 1.15rem;
         overflow-x: auto;
         border-top: 1px solid var(--border, rgba(15, 23, 42, 0.08));
         background: var(--bg-surface, #F8FAFC);
@@ -585,6 +836,23 @@
       }
       .hw-thumb.is-active { border-color: #B48A3E; }
       .hw-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .hw-modal-val {
+        padding: 0.85rem 1.15rem;
+        border-top: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+        background: var(--bg-surface, #F8FAFC);
+      }
+      .hw-modal-val-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 0.55rem;
+        margin: 0.55rem 0;
+      }
+      .hw-modal-val-cell {
+        background: var(--bg-elevated, #FFFFFF);
+        border: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+        border-radius: 9px;
+        padding: 0.5rem 0.65rem;
+      }
       .hw-modal-ftr {
         padding: 0.85rem 1.15rem;
         border-top: 1px solid var(--border, rgba(15, 23, 42, 0.1));
@@ -615,6 +883,9 @@
     });
     if (!imgs.length) return;
 
+    const v = item._val || { label: 'Live Ask', cls: 'hw-val-fair', deltaPct: 0, fairMan: item.priceMan, iqrPos: '—', cohortLabel: '', mlitLandMan: 0, verdict: '' };
+    const deltaStr = `${v.deltaPct >= 0 ? '+' : ''}${Math.round(v.deltaPct)}%`;
+
     let activeIdx = 0;
     const backdrop = document.createElement('div');
     backdrop.id = 'hw-gallery-modal';
@@ -624,7 +895,10 @@
       <div class="hw-modal" role="dialog" aria-modal="true">
         <div class="hw-modal-hdr">
           <div>
-            <div style="font-size:0.72rem;font-weight:700;color:#9A7328;text-transform:uppercase;letter-spacing:0.06em;">${esc(item.city)} · ${esc(item.layout)} · ${fmtMoneyMan(item.priceMan)}</div>
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.15rem;">
+              <span style="font-size:0.72rem;font-weight:700;color:#9A7328;text-transform:uppercase;letter-spacing:0.06em;">${esc(item.city)} · ${esc(item.layout)} · ${fmtMoneyMan(item.priceMan)}</span>
+              <span class="hw-val-badge ${v.cls}">${esc(v.label)} (${deltaStr})</span>
+            </div>
             <div style="font-size:0.95rem;font-weight:700;">${esc(item.title)}</div>
           </div>
           <button type="button" class="hw-btn-sec" id="hw-modal-close" aria-label="Close">✕ Close</button>
@@ -642,6 +916,33 @@
             `).join('')}
           </div>
         ` : ''}
+        <div class="hw-modal-val" data-testid="house-modal-valuation">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+            <span style="font-size:0.74rem;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;color:#9A7328;">Private Office Valuation Analysis</span>
+            <span style="font-size:0.73rem;color:var(--text-secondary,#64748B);">Benchmark: ${esc(v.cohortLabel)}</span>
+          </div>
+          <div class="hw-modal-val-grid">
+            <div class="hw-modal-val-cell">
+              <div style="font-size:0.68rem;color:var(--text-secondary,#64748B);text-transform:uppercase;">Asking Price</div>
+              <div style="font-size:1rem;font-weight:800;">${fmtMoneyMan(item.priceMan)}</div>
+            </div>
+            <div class="hw-modal-val-cell">
+              <div style="font-size:0.68rem;color:var(--text-secondary,#64748B);text-transform:uppercase;">Est. Fair Value</div>
+              <div style="font-size:1rem;font-weight:800;">${fmtMoneyMan(v.fairMan)} <span style="font-size:0.74rem;font-weight:700;">(${deltaStr})</span></div>
+            </div>
+            <div class="hw-modal-val-cell">
+              <div style="font-size:0.68rem;color:var(--text-secondary,#64748B);text-transform:uppercase;">Peer IQR Position</div>
+              <div style="font-size:0.84rem;font-weight:700;">${esc(v.iqrPos)}</div>
+            </div>
+            ${v.mlitLandMan > 0 ? `
+              <div class="hw-modal-val-cell">
+                <div style="font-size:0.68rem;color:var(--text-secondary,#64748B);text-transform:uppercase;">MLIT Land Floor</div>
+                <div style="font-size:0.92rem;font-weight:800;">~${fmtMoneyMan(v.mlitLandMan)}</div>
+              </div>
+            ` : ''}
+          </div>
+          <div style="font-size:0.78rem;line-height:1.48;color:var(--text-primary,#0F172A);">${esc(v.verdict)}</div>
+        </div>
         <div class="hw-modal-ftr">
           <div style="font-size:0.78rem;color:var(--text-secondary,#64748B);">
             Land ${item.landSqm ? item.landSqm.toFixed(1) + ' m² (' + item.landTsubo + ' tsubo)' : '—'} ·
@@ -673,6 +974,12 @@
     const q = ui.query.trim().toLowerCase();
     const filtered = allHouses.filter(h => {
       if (ui.category !== 'all' && !(h.tags || []).includes(ui.category)) return false;
+      const t = h._val ? h._val.tier : 'fair';
+      if (ui.value === 'good-or-strong' && t !== 'strong' && t !== 'good') return false;
+      if (ui.value === 'strong' && t !== 'strong') return false;
+      if (ui.value === 'fair' && t !== 'fair') return false;
+      if (ui.value === 'premium' && t !== 'premium') return false;
+      if (ui.value === 'overpriced' && t !== 'overpriced') return false;
       if (ui.region !== 'all' && h.region !== ui.region) return false;
       if (ui.budget === 'u50' && h.priceMan > 5000) return false;
       if (ui.budget === '50-100' && (h.priceMan < 5000 || h.priceMan > 10000)) return false;
@@ -686,6 +993,8 @@
     });
 
     filtered.sort((a, b) => {
+      if (ui.sort === 'value-best') return (a._val ? a._val.deltaPct : 0) - (b._val ? b._val.deltaPct : 0);
+      if (ui.sort === 'value-worst') return (b._val ? b._val.deltaPct : 0) - (a._val ? a._val.deltaPct : 0);
       if (ui.sort === 'price-asc') return a.priceMan - b.priceMan;
       if (ui.sort === 'price-desc') return b.priceMan - a.priceMan;
       if (ui.sort === 'land-desc') return (b.landSqm || 0) - (a.landSqm || 0);
@@ -716,12 +1025,15 @@
       return '';
     }).join('');
 
+    const v = h._val || { label: 'Live Ask', cls: 'hw-val-fair', deltaPct: 0, fairMan: h.priceMan, mlitLandMan: 0, belowLandFloor: false };
+    const deltaStr = `${v.deltaPct >= 0 ? '+' : ''}${Math.round(v.deltaPct)}%`;
+
     const unitPx = h.landSqm > 0
       ? `${fmtMoneyMan(h.priceMan / (h.landSqm / 3.305785))} / tsubo`
       : (h.bldgSqm > 0 ? `${fmtMoneyMan(h.priceMan / h.bldgSqm)} / m²` : '');
 
     return `
-      <article class="hw-card" data-testid="house-card" data-house-idx="${idx}">
+      <article class="hw-card" data-testid="house-card" data-house-idx="${idx}" data-val-tier="${esc(v.tier)}">
         <div class="hw-media${hasPlan ? ' is-plan' : ''}" data-hw-open="${idx}" data-showing="${hasPlan ? 'plan' : 'photo'}">
           ${firstSrc
             ? `<img src="${esc(firstSrc)}" alt="${esc(h.title)}" loading="lazy" referrerpolicy="no-referrer" />`
@@ -735,12 +1047,27 @@
         <div class="hw-body">
           <div class="hw-region-line">
             <span>${esc(regMeta.label)} · ${esc(h.city)}</span>
-            <span>${esc(h.source || 'SUUMO')}</span>
+            <span class="hw-val-badge ${v.cls}" data-testid="house-val-badge">${esc(v.label)} · ${deltaStr}</span>
           </div>
           <h3 class="hw-card-title" title="${esc(h.title)}">${esc(h.title)}</h3>
           <div class="hw-price-row">
             <span class="hw-price">${fmtMoneyMan(h.priceMan)}</span>
             <span class="hw-unit-px">${esc(unitPx)}</span>
+          </div>
+          <div class="hw-val-strip" data-testid="house-val-strip">
+            <div class="hw-val-strip-row">
+              <span style="color:var(--text-secondary,#64748B);">Est. Fair Value</span>
+              <span style="font-weight:700;color:var(--text-primary,#0F172A);">${fmtMoneyMan(v.fairMan)} <span style="opacity:0.78;">(${deltaStr})</span></span>
+            </div>
+            ${v.mlitLandMan > 0 ? `
+              <div class="hw-val-floor${v.belowLandFloor ? ' is-steal' : ''}">
+                ${v.belowLandFloor
+                  ? `★ Priced near/below MLIT Land Floor (~${fmtMoneyMan(v.mlitLandMan)})`
+                  : `MLIT Land Floor: ~${fmtMoneyMan(v.mlitLandMan)} (${esc(h.city)} median)`}
+              </div>
+            ` : `
+              <div class="hw-val-floor">${esc(v.iqrPos)} · ${esc(v.cohortLabel)}</div>
+            `}
           </div>
           <div class="hw-specs">
             <div class="hw-spec-item"><span class="hw-spec-k">Land</span><span class="hw-spec-v">${h.landSqm ? `${h.landSqm.toFixed(1)} m² (${h.landTsubo}t)` : '—'}</span></div>
@@ -754,7 +1081,7 @@
           </div>
           <div class="hw-actions">
             <a href="${esc(h.url)}" target="_blank" rel="noopener noreferrer" class="hw-btn-primary">Official SUUMO Listing ↗</a>
-            <button type="button" class="hw-btn-sec" data-hw-open="${idx}">${hasPlan ? '📐 Plan' : '📷 View'}</button>
+            <button type="button" class="hw-btn-sec" data-hw-open="${idx}">${hasPlan ? '📐 Plan & Value' : '📊 Valuation'}</button>
           </div>
         </div>
       </article>
@@ -792,13 +1119,22 @@
       new: all.filter(h => (h.tags || []).includes('new')).length,
     };
 
+    const valCounts = {
+      strong: all.filter(h => h._val && h._val.tier === 'strong').length,
+      good: all.filter(h => h._val && h._val.tier === 'good').length,
+      fair: all.filter(h => h._val && h._val.tier === 'fair').length,
+      premium: all.filter(h => h._val && h._val.tier === 'premium').length,
+      overpriced: all.filter(h => h._val && h._val.tier === 'overpriced').length,
+    };
+    const goodOrStrongTotal = valCounts.strong + valCounts.good;
+
     root.innerHTML = `
       <section class="hw-hero" data-testid="houses-hero">
         <div class="hw-hero-top">
           <div>
-            <div class="hw-eyebrow">Private Office · Curated Detached Residences</div>
+            <div class="hw-eyebrow">Private Office · Curated Detached Residences &amp; Valuation</div>
             <h2 class="hw-title">Waterfront &amp; Designer Houses</h2>
-            <p class="hw-sub">Live detached residences across Shonan Coast (Kamakura, Zushi, Hayama, Enoshima), Yokohama Bay &amp; Bluff, Tokyo Bay designer wards, and Chiba/Boso Coast — verified <code>間取り図</code> floor plans shown first, updated automatically every morning.</p>
+            <p class="hw-sub">Live detached residences across Shonan Coast, Yokohama Bay &amp; Bluff, Tokyo Bay designer wards, and Chiba/Boso Coast — scored against age-adjusted city peer IQR benchmarks and official MLIT coastal land floors.</p>
           </div>
           <div class="hw-fresh ${fresh.cls}" data-testid="houses-freshness"><span class="dot"></span><span>${esc(fresh.text)}</span></div>
         </div>
@@ -809,14 +1145,14 @@
             <div class="hw-kpi-note">${(stats.withFloorPlan || 0).toLocaleString()} verified floor plans</div>
           </div>
           <div class="hw-kpi">
-            <div class="hw-kpi-lbl">Waterfront &amp; Ocean View</div>
-            <div class="hw-kpi-val">${catCounts.waterfront.toLocaleString()}</div>
-            <div class="hw-kpi-note">Shonan · Yokohama · Boso</div>
+            <div class="hw-kpi-lbl">Strong &amp; Good Value</div>
+            <div class="hw-kpi-val" style="color:#4ADE80;">${goodOrStrongTotal.toLocaleString()}</div>
+            <div class="hw-kpi-note">${valCounts.strong} Strong · ${valCounts.good} Good Value</div>
           </div>
           <div class="hw-kpi">
-            <div class="hw-kpi-lbl">Designer &amp; Architect</div>
-            <div class="hw-kpi-val">${catCounts.designer.toLocaleString()}</div>
-            <div class="hw-kpi-note">Custom · Garage · Rooftop · RC</div>
+            <div class="hw-kpi-lbl">Overpriced / Premium</div>
+            <div class="hw-kpi-val" style="color:#FCA5A5;">${valCounts.overpriced.toLocaleString()} <span style="font-size:0.85rem;color:#FCD34D;font-weight:600;">/ ${valCounts.premium}</span></div>
+            <div class="hw-kpi-note">${valCounts.fair} Fair Market inside IQR</div>
           </div>
           <div class="hw-kpi">
             <div class="hw-kpi-lbl">Filtered Median Price</div>
@@ -825,6 +1161,23 @@
           </div>
         </div>
       </section>
+
+      ${ui.showMethod ? `
+        <section class="hw-method-box" data-testid="houses-valuation-method">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+            <strong>ⓘ How Waterfront &amp; Designer House Valuation Works</strong>
+            <button type="button" class="hw-btn-sec" id="hw-close-method" style="padding:0.2rem 0.55rem;font-size:0.72rem;">Hide</button>
+          </div>
+          <p style="margin:0.4rem 0 0;">Each house is scored against its <strong>city peer cohort</strong> (or regional cohort when fewer than 8 city comps exist) using an <strong>age-adjusted effective area</strong> (<code>60% land + 40–100% building</code> weighted by build year so new architect-designed homes are not unfairly penalized against old tear-downs). For all 11 Shonan &amp; Chiba coastal cities, we also show the official <strong>MLIT Land Floor</strong> (lot tsubo × real MLIT median ¥/tsubo).</p>
+          <div class="hw-method-grid">
+            <div class="hw-method-item"><span class="hw-val-badge hw-val-strong">Strong Value</span><div style="margin-top:0.25rem;">≥15% below fair value &amp; below P25 (or near/below MLIT land floor).</div></div>
+            <div class="hw-method-item"><span class="hw-val-badge hw-val-good">Good Value</span><div style="margin-top:0.25rem;">5%–15% below age-adjusted local peer median.</div></div>
+            <div class="hw-method-item"><span class="hw-val-badge hw-val-fair">Fair Market</span><div style="margin-top:0.25rem;">Within -5% to +15% of peer median (inside IQR).</div></div>
+            <div class="hw-method-item"><span class="hw-val-badge hw-val-premium">Premium Ask</span><div style="margin-top:0.25rem;">+15% to +35% above peer median (above P75).</div></div>
+            <div class="hw-method-item"><span class="hw-val-badge hw-val-over">Overpriced</span><div style="margin-top:0.25rem;">≥35% above peer median or upper IQR outlier.</div></div>
+          </div>
+        </section>
+      ` : ''}
 
       <section class="hw-toolbar" data-testid="houses-toolbar">
         <div class="hw-cat-row" role="group" aria-label="House Categories">
@@ -842,10 +1195,18 @@
         </div>
 
         <div class="hw-controls-row">
-          <input type="search" id="hw-search" class="hw-input" placeholder="Search city, station, or keyword (e.g. Hayama, 鎌倉, ガレージ, 海)…" value="${esc(ui.query)}" data-testid="hw-search" />
+          <input type="search" id="hw-search" class="hw-input" placeholder="Search city, station, keyword (e.g. Hayama, 鎌倉, ガレージ)…" value="${esc(ui.query)}" data-testid="hw-search" />
+          <select id="hw-value" class="hw-select" data-testid="hw-value" aria-label="Valuation Filter">
+            <option value="all"${ui.value === 'all' ? ' selected' : ''}>All Valuations (${all.length})</option>
+            <option value="good-or-strong"${ui.value === 'good-or-strong' ? ' selected' : ''}>🟢 Strong &amp; Good Value (${goodOrStrongTotal})</option>
+            <option value="strong"${ui.value === 'strong' ? ' selected' : ''}>💎 Strong Value Only (${valCounts.strong})</option>
+            <option value="fair"${ui.value === 'fair' ? ' selected' : ''}>🔵 Fair Market (${valCounts.fair})</option>
+            <option value="premium"${ui.value === 'premium' ? ' selected' : ''}>🟡 Premium Ask (${valCounts.premium})</option>
+            <option value="overpriced"${ui.value === 'overpriced' ? ' selected' : ''}>🔴 Overpriced (${valCounts.overpriced})</option>
+          </select>
           <select id="hw-region" class="hw-select" data-testid="hw-region" aria-label="Region">
             <option value="all"${ui.region === 'all' ? ' selected' : ''}>All Kanto Regions</option>
-            <option value="shonan"${ui.region === 'shonan' ? ' selected' : ''}>Shonan Coast (Kamakura · Zushi · Hayama · Enoshima)</option>
+            <option value="shonan"${ui.region === 'shonan' ? ' selected' : ''}>Shonan Coast (Kamakura · Zushi · Hayama)</option>
             <option value="yokohama"${ui.region === 'yokohama' ? ' selected' : ''}>Yokohama Bay &amp; Bluff</option>
             <option value="tokyo-bay"${ui.region === 'tokyo-bay' ? ' selected' : ''}>Tokyo Bay Designer (Minato · Koto · Shinagawa)</option>
             <option value="chiba"${ui.region === 'chiba' ? ' selected' : ''}>Chiba / Boso Coast</option>
@@ -859,6 +1220,8 @@
           </select>
           <select id="hw-sort" class="hw-select" data-testid="hw-sort" aria-label="Sort">
             <option value="featured"${ui.sort === 'featured' ? ' selected' : ''}>Sort: Featured (Designer &amp; Waterfront)</option>
+            <option value="value-best"${ui.sort === 'value-best' ? ' selected' : ''}>Best Value (Most Undervalued First)</option>
+            <option value="value-worst"${ui.sort === 'value-worst' ? ' selected' : ''}>Most Overpriced First</option>
             <option value="price-asc"${ui.sort === 'price-asc' ? ' selected' : ''}>Price: Low → High</option>
             <option value="price-desc"${ui.sort === 'price-desc' ? ' selected' : ''}>Price: High → Low</option>
             <option value="land-desc"${ui.sort === 'land-desc' ? ' selected' : ''}>Land Area: Largest First</option>
@@ -869,7 +1232,10 @@
       </section>
 
       <div class="hw-meta-bar">
-        <div>Showing <strong>${visible.length}</strong> of <strong>${filtered.length}</strong> curated houses · Floor plan shown first when verified</div>
+        <div>
+          Showing <strong>${visible.length}</strong> of <strong>${filtered.length}</strong> curated houses · Floor plan shown first when verified
+          <button type="button" class="hw-info-btn" id="hw-toggle-method" data-testid="hw-method-btn">ⓘ How Value is Scored</button>
+        </div>
         <div class="hw-portal-links">
           <span>Official Portals:</span>
           <a class="hw-portal-chip" href="https://suumo.jp/chukoikkodate/kanagawa/sc_kamakura/" target="_blank" rel="noopener noreferrer">SUUMO Shonan ↗</a>
@@ -886,7 +1252,7 @@
       ` : `
         <div class="kwi-card" style="text-align:center;padding:2.5rem 1.5rem;">
           <div style="font-size:1.1rem;font-weight:700;margin-bottom:0.4rem;">No houses match these filters</div>
-          <div style="font-size:0.84rem;color:var(--text-secondary,#64748B);margin-bottom:1rem;">Try broadening your budget, region, or category selection.</div>
+          <div style="font-size:0.84rem;color:var(--text-secondary,#64748B);margin-bottom:1rem;">Try broadening your valuation, budget, region, or category selection.</div>
           <button type="button" class="hw-more-btn" id="hw-reset-filters">Reset All Filters</button>
         </div>
       `}
@@ -899,6 +1265,11 @@
     `;
 
     // Bind events
+    const methBtn = root.querySelector('#hw-toggle-method');
+    if (methBtn) methBtn.addEventListener('click', () => { ui.showMethod = !ui.showMethod; renderWorkspace(root); });
+    const closeMeth = root.querySelector('#hw-close-method');
+    if (closeMeth) closeMeth.addEventListener('click', () => { ui.showMethod = false; renderWorkspace(root); });
+
     root.querySelectorAll('[data-hw-cat]').forEach(btn => {
       btn.addEventListener('click', () => {
         ui.category = btn.getAttribute('data-hw-cat');
@@ -906,6 +1277,9 @@
         renderWorkspace(root);
       });
     });
+
+    const valEl = root.querySelector('#hw-value');
+    if (valEl) valEl.addEventListener('change', () => { ui.value = valEl.value; ui.showAll = false; renderWorkspace(root); });
 
     const regEl = root.querySelector('#hw-region');
     if (regEl) regEl.addEventListener('change', () => { ui.region = regEl.value; ui.showAll = false; renderWorkspace(root); });
@@ -937,7 +1311,7 @@
     const resetBtn = root.querySelector('#hw-reset-filters');
     if (resetBtn) {
       resetBtn.addEventListener('click', () => {
-        ui.category = 'all'; ui.region = 'all'; ui.budget = 'all'; ui.query = ''; ui.showAll = false;
+        ui.category = 'all'; ui.value = 'all'; ui.region = 'all'; ui.budget = 'all'; ui.query = ''; ui.showAll = false;
         renderWorkspace(root);
       });
     }
@@ -974,7 +1348,7 @@
       });
     });
 
-    // High-res Lightbox Modal
+    // High-res Lightbox & Valuation Modal
     root.querySelectorAll('[data-hw-open]').forEach(el => {
       el.addEventListener('click', e => {
         if (e.target.closest('[data-hw-flip]')) return;
