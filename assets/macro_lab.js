@@ -48,7 +48,7 @@
       'quant-risk-return': {
         cat: 'Quantitative Analytics',
         title: 'Risk-Return Efficiency, Volatility & Max Drawdown',
-        plain: 'Evaluates all 22 Kanto waterfront markets like institutional financial assets—comparing 10-year annualized growth (CAGR) against price volatility (σ), worst historical dip (Max Drawdown), and risk-adjusted return (Sharpe Proxy).',
+        plain: 'Evaluates all 27 Kanto waterfront markets (Tokyo Bay, Yokohama, Shonan & Chiba) like institutional financial assets—comparing 10-year annualized growth (CAGR) against price volatility (σ), worst historical dip (Max Drawdown), and risk-adjusted return (Sharpe Proxy).',
         why: 'High growth with smooth, steady appreciation (top-left of the scatter plot) is far superior to choppy, illiquid markets with steep drawdowns.',
         how: 'Hover any dot on the efficiency scatter or sort the table by Sharpe Proxy, CAGR, Volatility, or Trend Z-Score to spot the most attractive risk-adjusted markets.',
         related: ['cagr', 'sharpe-ratio', 'max-drawdown'],
@@ -310,11 +310,11 @@
 
     const targetOpts =
       `<optgroup label="Regional Composites">` +
-        `<option value="agg:wangan"${sim.target === 'agg:wangan' ? ' selected' : ''}>Tokyo Bay Wangan (All 11 Districts)</option>` +
+        `<option value="agg:wangan"${sim.target === 'agg:wangan' ? ' selected' : ''}>Tokyo Bay &amp; Yokohama (All 16 Districts)</option>` +
         `<option value="agg:shonan"${sim.target === 'agg:shonan' ? ' selected' : ''}>Shonan Coast Land (4 Cities)</option>` +
         `<option value="agg:chiba"${sim.target === 'agg:chiba' ? ' selected' : ''}>Chiba / Boso Land (7 Cities)</option>` +
       `</optgroup>` +
-      `<optgroup label="Landmark Wangan Towers (25)">` +
+      `<optgroup label="Tokyo Bay &amp; Yokohama Towers (33)">` +
         towers.map(t => `<option value="tower:${esc(t.id)}"${sim.target === 'tower:' + t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('') +
       `</optgroup>` +
       `<optgroup label="Coastal Cities (11)">` +
@@ -372,7 +372,7 @@
         /* MODULE 3: Quantitative Risk-Return, Volatility & Sharpe Matrix */
         `<section class="kwi-card" data-testid="macro-quant-matrix">` +
           `<div class="kwi-card-header">` +
-            `<div><div class="kwi-eyebrow">Institutional Quant Benchmark · 22 Kanto Markets</div><h3 class="kwi-card-title">Risk-Return Efficiency, Volatility &amp; Max Drawdown ${KWI.makeInfoBtn ? KWI.makeInfoBtn('quant-risk-return') : ''}</h3></div>` +
+            `<div><div class="kwi-eyebrow">Institutional Quant Benchmark · 27 Kanto Markets</div><h3 class="kwi-card-title">Risk-Return Efficiency, Volatility &amp; Max Drawdown ${KWI.makeInfoBtn ? KWI.makeInfoBtn('quant-risk-return') : ''}</h3></div>` +
             `<span class="kwi-badge kwi-badge-neutral">2016–2026 MLIT Series</span>` +
           `</div>` +
           `<div class="kwi-chart-wrap mb-3">${buildEfficiencyScatter(qRows)}</div>` +

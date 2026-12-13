@@ -24,6 +24,8 @@
     'harumi-flag', 'deux-tours', 'capital-gate', 'world-city', 'shibaura-island',
     'city-towers-tokyo-bay', 'parkhouse-harumi-tiaro', 'parkhouse-harumi-chrono',
     'park-tower-harumi', 'global-front-tower', 'mid-tower-grand', 'century-park-tower',
+    'yokohama-kitanaka', 'yokohama-front', 'mm-brillia-grande', 'mm-towers',
+    'mm-blue-harbor', 'mm-mid-square', 'yokohama-nabule', 'yokohama-towers',
   ]);
 
   function getTowerPhoto(tower) {
@@ -31,6 +33,10 @@
     const id = String(tower.id || '').toLowerCase();
     if (TOWER_IDS.has(id)) return 'assets/images/towers/' + id + '.jpg';
     const area = String(tower.area || '').toLowerCase();
+    if (area === 'minatomirai') return 'assets/images/towers/mm-mid-square.jpg';
+    if (area === 'kitanaka' || area === 'yamashita') return 'assets/images/towers/yokohama-kitanaka.jpg';
+    if (area === 'portside') return 'assets/images/towers/yokohama-nabule.jpg';
+    if (area === 'yokohama-eki') return 'assets/images/towers/yokohama-front.jpg';
     if (area === 'kachidoki' || area === 'tsukishima' || area === 'tsukuda') return IMG.kachidoki;
     if (area === 'harumi') return IMG.harumi;
     if (area === 'shibaura' || area === 'konan') return IMG.shibaura;
@@ -40,6 +46,10 @@
 
   function getDistrictPhoto(distId) {
     const d = String(distId || '').toLowerCase();
+    if (d === 'minatomirai') return 'assets/images/towers/mm-mid-square.jpg';
+    if (d === 'kitanaka' || d === 'yamashita') return 'assets/images/towers/yokohama-kitanaka.jpg';
+    if (d === 'portside') return 'assets/images/towers/yokohama-nabule.jpg';
+    if (d === 'yokohama-eki') return 'assets/images/towers/yokohama-front.jpg';
     if (d === 'kachidoki' || d === 'tsukishima' || d === 'tsukuda') return IMG.kachidoki;
     if (d === 'harumi') return IMG.harumi;
     if (d === 'shibaura' || d === 'konan') return IMG.shibaura;
@@ -75,6 +85,7 @@
   const BOUNDS = {
     all: [[34.93, 139.38], [35.73, 140.46]],
     wangan: [[35.622, 139.742], [35.675, 139.818]],
+    yokohama: [[35.438, 139.612], [35.478, 139.652]],
     shonan: [[35.245, 139.44], [35.365, 139.63]],
     chiba: [[34.96, 139.78], [35.42, 140.45]],
   };
@@ -105,6 +116,14 @@
     'global-front-tower': 'Global Front',
     'mid-tower-grand': 'Mid Tower',
     'century-park-tower': 'Century Park',
+    'yokohama-kitanaka': 'Kitanaka 58F',
+    'yokohama-front': 'Yokohama Front',
+    'mm-brillia-grande': 'Brillia MM',
+    'mm-towers': 'M.M. Towers',
+    'mm-blue-harbor': 'Blue Harbor',
+    'mm-mid-square': 'MM Mid Square',
+    'yokohama-nabule': 'Nabule 41F',
+    'yokohama-towers': 'Yokohama Towers',
   };
 
   const TRANSIT_LINES = [
@@ -117,6 +136,7 @@
     { name: 'Tokyo Metro Yurakucho Line', color: '#C1A470', weight: 2.6, dashArray: null, coords: [[35.674, 139.77], [35.664, 139.784], [35.655, 139.796], [35.646, 139.826]] },
     { name: 'Toei Oedo Line', color: '#CE045B', weight: 2.4, dashArray: null, coords: [[35.663, 139.76], [35.659, 139.777], [35.664, 139.784], [35.672, 139.796]] },
     { name: 'Yurikamome Waterfront Line', color: '#00A4DB', weight: 2.4, dashArray: null, coords: [[35.622, 139.75], [35.628, 139.779], [35.634, 139.792], [35.641, 139.803], [35.646, 139.826]] },
+    { name: 'Yokohama Minatomirai Line', color: '#0072BC', weight: 2.6, dashArray: null, coords: [[35.466, 139.622], [35.462, 139.627], [35.458, 139.632], [35.450, 139.636], [35.447, 139.642], [35.442, 139.650]] },
   ];
 
   function createTileLayer(style, isDark) {
@@ -266,6 +286,7 @@
     const zLabels = [
       ['all', 'All Kanto', 'map-zoom-all'],
       ['wangan', 'Tokyo Bay Wangan', 'map-zoom-wangan'],
+      ['yokohama', 'Yokohama Bay', 'map-zoom-yokohama'],
       ['shonan', 'Shonan Coast', 'map-zoom-shonan'],
       ['chiba', 'Chiba / Boso', 'map-zoom-chiba'],
     ];
@@ -536,8 +557,8 @@
   const FEATURED_ITEMS = [
     { type: 'tower', id: 'park-tower-kachidoki', tag: 'Flagship Canal Tower' },
     { type: 'tower', id: 'branz-toyosu', tag: 'Toyosu Premier Landmark' },
+    { type: 'tower', id: 'yokohama-kitanaka', tag: 'Yokohama 58F Flagship' },
     { type: 'tower', id: 'harumi-flag', tag: 'Bayfront Masterplan' },
-    { type: 'tower', id: 'shibaura-island', tag: 'Minato Marina Enclave' },
     { type: 'city', id: '14204', tag: 'Shonan Cliffside Heritage' },
     { type: 'city', id: '14301', tag: 'Imperial Villa Enclave' },
     { type: 'city', id: '14205', tag: 'Enoshima Surf Promenade' },

@@ -123,5 +123,31 @@
     "title": "File:City Towers Toyosu The Symbol 2012 Tokyo.jpg",
     "artist": "Harani0403",
     "license": "CC BY-SA 3.0"
+  },
+  "yokohama-towers": {
+    "title": "File:Yokohama Port-Side district (night) 3.jpg",
+    "artist": "Thirteen-fri",
+    "license": "CC BY-SA 3.0"
+  },
+  "mm-towers": {
+    "file": "File:View of condominiums in Minato Mirai 21.JPG",
+    "source": "Wikimedia Commons",
+    "license": "Public domain",
+    "artist": "<a href=\"//commons.wikimedia.org/wiki/User:Nikm\" title=\"User:Nikm\">Nikm</a>",
+    "url": "https://commons.wikimedia.org/wiki/File:View_of_condominiums_in_Minato_Mirai_21.JPG"
+  },
+  "mm-brillia-grande": {
+    "file": "File:Brillia SHORTSHORTS THEATER 2016 -01b.jpg",
+    "source": "Wikimedia Commons",
+    "license": "CC BY-SA 4.0",
+    "artist": "<a href=\"//commons.wikimedia.org/w/index.php?title=User:Thirteen-fri&amp;action=edit&amp;redlink=1\" class=\"new\" title=\"U",
+    "url": "https://commons.wikimedia.org/wiki/File:Brillia_SHORTSHORTS_THEATER_2016_-01b.jpg"
+  },
+  "mm-mid-square": {
+    "file": "File:Kanagawa Minatomirai21 twilight m.jpg",
+    "source": "Wikimedia Commons",
+    "license": "CC BY 4.0",
+    "artist": "takahiro_1202",
+    "url": "https://commons.wikimedia.org/wiki/File:Kanagawa_Minatomirai21_twilight_m.jpg"
   }
 }
