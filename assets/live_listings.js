@@ -1,14 +1,10 @@
 /* ==========================================================================
    Kanto Waterfront Intelligence — Live Open Listings, Floor Plan Viewer,
-   Multi-Criteria Sorting, Freshness & Pull-to-Refresh
+   Multi-Criteria Sorting & Daily Auto-Sync Freshness Indicator
+   (High-rise details & dossier always stay above listings)
    ========================================================================== */
 (function (KWI) {
   'use strict';
-
-  const REPO_OWNER = 'ericbklok';
-  const REPO_NAME = 'jpn-realestate-analysis';
-  const WORKFLOW_FILE = 'scrape_listings.yml';
-  const TOKEN_KEY = 'kwi_gh_dispatch_token_v1';
 
   const TOWER_JP = {
     'branz-toyosu': 'ブランズタワー豊洲',
@@ -63,12 +59,12 @@
   let listingsData = null;
   let loadPromise = null;
 
-  // Persistent sort & layout filter state for listings
   const uiState = {
-    towerSort: 'value',   // value | price-asc | price-desc | size-desc | size-asc | floor-desc | layout-desc
-    towerLayout: 'all',   // all | 1LDK | 2LDK | 3LDK+
-    coastalSort: 'value', // value | price-asc | price-desc | size-desc | size-asc
+    towerSort: 'value',
+    towerLayout: 'all',
+    coastalSort: 'value',
   };
+  const showAllState = { tower: false, coastal: false };
 
   function esc(s) {
     return (KWI.fmt && KWI.fmt.esc) ? KWI.fmt.esc(s) : String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -103,7 +99,7 @@
       if (s === 'size-asc') return a.areaSqm - b.areaSqm;
       if (s === 'floor-desc') return parseFloorNum(b.floor) - parseFloorNum(a.floor) || a.psqm - b.psqm;
       if (s === 'layout-desc') return layoutRank(b.layout) - layoutRank(a.layout) || b.areaSqm - a.areaSqm;
-      return a.psqm - b.psqm; // default: best value (lowest ¥/m²)
+      return a.psqm - b.psqm;
     });
     return arr;
   }
@@ -116,7 +112,7 @@
       if (s === 'price-desc') return b.priceMan - a.priceMan;
       if (s === 'size-desc') return b.areaSqm - a.areaSqm;
       if (s === 'size-asc') return a.areaSqm - b.areaSqm;
-      return a.ptsubo - b.ptsubo; // default: best value (lowest ¥/tsubo)
+      return a.ptsubo - b.ptsubo;
     });
     return arr;
   }
@@ -170,35 +166,21 @@
       .ll-dot-recent { background: #B45309; box-shadow: 0 0 0 3px rgba(180, 83, 9, 0.2); }
       .ll-dot-stale { background: #B91C1C; box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.2); }
       .ll-modal-bg { position: fixed; inset: 0; z-index: 99990; background: rgba(9, 17, 27, 0.76); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 1rem; }
-      .ll-modal { width: 100%; max-width: 520px; background: var(--kwi-surface); color: var(--kwi-ink); border: 1px solid var(--kwi-border); border-radius: 12px; padding: 1.4rem 1.5rem; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35); max-height: 92vh; overflow-y: auto; }
-      .ll-plan-modal { max-width: 780px; }
+      .ll-modal { width: 100%; max-width: 780px; background: var(--kwi-surface); color: var(--kwi-ink); border: 1px solid var(--kwi-border); border-radius: 12px; padding: 1.4rem 1.5rem; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35); max-height: 92vh; overflow-y: auto; }
       .ll-plan-stage { background: #FFFFFF; border: 1px solid var(--kwi-border); border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 320px; max-height: 58vh; }
       .ll-plan-stage img { max-width: 100%; max-height: 56vh; object-fit: contain; display: block; }
       .ll-plan-thumbs { display: flex; gap: 0.5rem; overflow-x: auto; padding: 0.55rem 0 0.25rem; }
       .ll-plan-thumb { width: 88px; height: 64px; border-radius: 7px; border: 2px solid transparent; overflow: hidden; cursor: pointer; flex-shrink: 0; background: #FFF; padding: 0; }
       .ll-plan-thumb.is-active { border-color: var(--lux-gold, #B08D57); }
       .ll-plan-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-      /* Pull-to-refresh indicator bar */
-      #kwi-ptr-bar {
-        position: fixed; top: 0; left: 50%; transform: translate(-50%, -110%); z-index: 99980;
-        display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.52rem 1.05rem;
-        border-radius: 0 0 12px 12px; background: linear-gradient(135deg, #10253B, #0A1726);
-        color: #FAF6EE; border: 1px solid rgba(210, 176, 120, 0.45); border-top: none;
-        font-size: 0.78rem; font-weight: 600; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
-        transition: transform 0.18s ease; pointer-events: none;
-      }
-      #kwi-ptr-bar.is-ready { border-color: #E5C892; color: #E5C892; }
-      #kwi-ptr-bar.is-spinning .ptr-icon { display: inline-block; animation: kwiPtrSpin 0.8s linear infinite; }
-      @keyframes kwiPtrSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
     `;
     document.head.appendChild(st);
   }
 
-  function loadListings(forceBust) {
-    if (listingsData && !forceBust) return Promise.resolve(listingsData);
-    if (loadPromise && !forceBust) return loadPromise;
-    const url = 'data/live_listings.json' + (forceBust ? '?t=' + Date.now() : '');
-    loadPromise = fetch(url, { cache: forceBust ? 'no-store' : 'default' })
+  function loadListings() {
+    if (listingsData) return Promise.resolve(listingsData);
+    if (loadPromise) return loadPromise;
+    loadPromise = fetch('data/live_listings.json')
       .then(r => (r.ok ? r.json() : null))
       .then(d => {
         if (d) listingsData = d;
@@ -209,7 +191,7 @@
   }
 
   function getFreshnessInfo(iso) {
-    if (!iso) return { dot: 'll-dot-stale', label: 'Not synced', detail: 'Click Refresh ↻', ageLabel: 'Unknown' };
+    if (!iso) return { dot: 'll-dot-stale', label: 'Daily 06:00 JST', detail: '', ageLabel: 'Pending' };
     const ts = Date.parse(iso);
     if (!Number.isFinite(ts)) return { dot: 'll-dot-recent', label: 'Synced', detail: iso, ageLabel: iso };
     const diffMs = Math.max(0, Date.now() - ts);
@@ -219,8 +201,8 @@
 
     let ageLabel = mins < 2 ? 'Just now' : mins < 60 ? `${mins}m ago` : hrs < 24 ? `${hrs}h ago` : `${days}d ago`;
     let dot = 'll-dot-fresh', label = 'Fresh';
-    if (days >= 7) { dot = 'll-dot-stale'; label = 'Stale'; }
-    else if (hrs >= 24) { dot = 'll-dot-recent'; label = 'Recent'; }
+    if (days >= 3) { dot = 'll-dot-stale'; label = 'Stale'; }
+    else if (hrs >= 26) { dot = 'll-dot-recent'; label = 'Recent'; }
 
     const d = new Date(ts);
     const detail = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' +
@@ -262,7 +244,7 @@
     return { label: 'Fair Market', cls: 'kwi-badge-wangan' };
   }
 
-  function openFloorPlanModal(it, entityName, fallbackImg, startOnPlan) {
+  function openFloorPlanModal(it, entityName, fallbackImg) {
     const existing = document.getElementById('kwi-plan-modal');
     if (existing) existing.remove();
 
@@ -272,8 +254,6 @@
     const deduped = rawList.filter(u => !planUrl || u.split('&w=')[0] !== planUrl.split('&w=')[0]);
     if (planUrl) deduped.unshift(planUrl);
     const gallery = deduped.length ? deduped : [fallbackImg];
-
-    let activeIdx = 0;
 
     const rateTxt = it.psqm ? F.psqm(it.psqm) : F.ptsubo(it.ptsubo);
     const specs = it.psqm
@@ -285,7 +265,7 @@
     bg.className = 'll-modal-bg';
     bg.setAttribute('data-testid', 'floorplan-modal');
     bg.innerHTML =
-      `<div class="ll-modal ll-plan-modal" role="dialog" aria-modal="true" aria-label="Floor Plan and Listing Photos">` +
+      `<div class="ll-modal" role="dialog" aria-modal="true" aria-label="Floor Plan and Listing Photos">` +
         `<div class="flex items-start justify-between gap-3 mb-2">` +
           `<div>` +
             `<div class="kwi-eyebrow">${esc(entityName)} · Floor Plan &amp; Listing Gallery</div>` +
@@ -294,11 +274,11 @@
           `<button type="button" class="kwi-btn kwi-btn-compact" data-plan-close="1">✕</button>` +
         `</div>` +
         `<div class="ll-plan-stage">` +
-          `<img id="ll-plan-main" src="${esc(hiResUrl(gallery[activeIdx]))}" alt="${esc(it.title || entityName)}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(fallbackImg)}';" />` +
+          `<img id="ll-plan-main" src="${esc(hiResUrl(gallery[0]))}" alt="${esc(it.title || entityName)}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(fallbackImg)}';" />` +
         `</div>` +
         `<div class="ll-plan-thumbs">` +
           gallery.map((u, idx) =>
-            `<button type="button" class="ll-plan-thumb${idx === activeIdx ? ' is-active' : ''}" data-plan-idx="${idx}" title="${u === planUrl ? 'Floor Plan / Layout' : 'Photo ' + (idx + 1)}">` +
+            `<button type="button" class="ll-plan-thumb${idx === 0 ? ' is-active' : ''}" data-plan-idx="${idx}" title="${u === planUrl ? 'Floor Plan / Layout' : 'Photo ' + (idx + 1)}">` +
               `<img src="${esc(u)}" alt="Thumb ${idx + 1}" referrerpolicy="no-referrer" />` +
             `</button>`
           ).join('') +
@@ -321,221 +301,6 @@
     });
   }
 
-  const showAllState = { tower: false, coastal: false };
-  let activePollTimer = null;
-
-  function setSyncBtnState(text, isBusy) {
-    const btn = document.getElementById('kwi-sync-btn');
-    if (!btn) return;
-    btn.textContent = text;
-    btn.disabled = Boolean(isBusy);
-    btn.style.opacity = isBusy ? '0.8' : '1';
-  }
-
-  function startWorkflowPoller(tok, statusEl) {
-    if (activePollTimer) clearInterval(activePollTimer);
-    const startedAt = Date.now();
-    const ghActionsUrl = `https://github.com/${REPO_OWNER}/${REPO_NAME}/actions/workflows/${WORKFLOW_FILE}`;
-
-    activePollTimer = setInterval(async () => {
-      const elapsed = Math.round((Date.now() - startedAt) / 1000);
-      setSyncBtnState(`↻ Syncing (${elapsed}s)…`, true);
-      try {
-        const res = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/actions/workflows/${WORKFLOW_FILE}/runs?per_page=1`, {
-          headers: { Authorization: `Bearer ${tok}`, Accept: 'application/vnd.github+json' },
-        });
-        if (!res.ok) return;
-        const j = await res.json();
-        const run = j.workflow_runs && j.workflow_runs[0];
-        if (!run) return;
-        const st = run.status;
-        const conc = run.conclusion;
-        if (statusEl && statusEl.isConnected) {
-          statusEl.innerHTML = `<span style="color:var(--lux-gold,#B08D57);font-weight:600;">↻ Cloud scrape ${esc(st)} (${elapsed}s)…</span> <a class="kwi-link" href="${esc(run.html_url || ghActionsUrl)}" target="_blank" rel="noopener noreferrer">View log ↗</a>`;
-        }
-        if (st === 'completed') {
-          clearInterval(activePollTimer);
-          activePollTimer = null;
-          if (conc === 'success') {
-            setSyncBtnState('✓ Synced!', false);
-            if (statusEl && statusEl.isConnected) {
-              statusEl.innerHTML = `<span style="color:var(--kwi-alpha);font-weight:700;">✓ Fresh scrape complete!</span> Waiting ~15s for GitHub Pages CDN, then auto-reloading…`;
-            }
-            setTimeout(async () => {
-              await loadListings(true);
-              mountActiveTab();
-              if (KWI.dealAlerts && KWI.dealAlerts.refresh) KWI.dealAlerts.refresh();
-              setSyncBtnState('↻ Sync Data', false);
-            }, 15000);
-          } else {
-            setSyncBtnState('↻ Sync Data', false);
-            if (statusEl && statusEl.isConnected) {
-              statusEl.innerHTML = `<span style="color:var(--kwi-risk);">Workflow finished with status: ${esc(conc || 'unknown')}</span> · <a class="kwi-link" href="${esc(run.html_url || ghActionsUrl)}" target="_blank" rel="noopener noreferrer">Inspect run ↗</a>`;
-            }
-          }
-        }
-      } catch (_) {}
-      if (elapsed > 300) {
-        clearInterval(activePollTimer);
-        activePollTimer = null;
-        setSyncBtnState('↻ Sync Data', false);
-      }
-    }, 5000);
-  }
-
-  async function dispatchScrape(tok, statusEl) {
-    const ghActionsUrl = `https://github.com/${REPO_OWNER}/${REPO_NAME}/actions/workflows/${WORKFLOW_FILE}`;
-    setSyncBtnState('↻ Starting…', true);
-    if (statusEl) statusEl.textContent = 'Dispatching GitHub Actions scrape workflow…';
-    try {
-      const res = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/actions/workflows/${WORKFLOW_FILE}/dispatches`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${tok}`,
-          Accept: 'application/vnd.github+json',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ ref: 'main' }),
-      });
-      if (res.status === 204) {
-        if (statusEl) {
-          statusEl.innerHTML = `<span style="color:var(--kwi-alpha);font-weight:600;">✓ Scrape workflow started!</span> Polling live status every 5s… <a class="kwi-link" href="${ghActionsUrl}" target="_blank" rel="noopener noreferrer">View live run ↗</a>`;
-        }
-        startWorkflowPoller(tok, statusEl);
-        return true;
-      }
-      const j = await res.json().catch(() => ({}));
-      setSyncBtnState('↻ Sync Data', false);
-      if (statusEl) {
-        statusEl.innerHTML = `<span style="color:var(--kwi-risk);">GitHub API returned ${res.status}: ${esc(j.message || 'Check token permissions (needs Actions: Read & Write)')}</span>`;
-      }
-      return false;
-    } catch (err) {
-      setSyncBtnState('↻ Sync Data', false);
-      if (statusEl) statusEl.innerHTML = `<span style="color:var(--kwi-risk);">Network error: ${esc(err.message)}</span>`;
-      return false;
-    }
-  }
-
-  function openRefreshModal() {
-    const existing = document.getElementById('kwi-refresh-modal');
-    if (existing) existing.remove();
-
-    const savedTok = (() => { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (_) { return ''; } })();
-    const ghActionsUrl = `https://github.com/${REPO_OWNER}/${REPO_NAME}/actions/workflows/${WORKFLOW_FILE}`;
-    const ghNewTokenUrl = `https://github.com/settings/personal-access-tokens/new?name=Kanto+Waterfront+Sync&description=1-tap+live+listings+refresh`;
-    const fresh = getFreshnessInfo(listingsData && listingsData.updatedAt);
-    const totalCount = ((listingsData && listingsData.stats && listingsData.stats.towerListings) || 0) +
-      ((listingsData && listingsData.stats && listingsData.stats.coastalListings) || 0);
-
-    const bg = document.createElement('div');
-    bg.id = 'kwi-refresh-modal';
-    bg.className = 'll-modal-bg';
-    bg.setAttribute('data-testid', 'sync-data-modal');
-    bg.innerHTML =
-      `<div class="ll-modal" role="dialog" aria-modal="true" aria-label="Pull Fresh Listings Data">` +
-        `<div class="flex items-start justify-between gap-3 mb-3">` +
-          `<div><div class="kwi-eyebrow">Weekly + 1-Tap On-Demand Cloud Scraper</div><h3 class="kwi-card-title" style="margin:0;">Pull Fresh Open Listings</h3></div>` +
-          `<button type="button" class="kwi-btn kwi-btn-compact" data-ll-close="1">✕</button>` +
-        `</div>` +
-        `<div class="mb-3 flex flex-wrap items-center gap-2 text-xs">` +
-          `<span class="ll-fresh-pill"><span class="ll-dot ${fresh.dot}"></span>${esc(fresh.label)} · ${esc(fresh.ageLabel)} (${esc(fresh.detail)})</span>` +
-          `<span class="kwi-badge kwi-badge-wangan tabular-nums">${totalCount} live listings</span>` +
-        `</div>` +
-        `<div class="p-3 rounded-lg mb-3" style="background:var(--kwi-surface-2,rgba(176,141,87,0.06));border:1px solid var(--kwi-border);">` +
-          `<div class="flex items-center justify-between gap-2 mb-1.5">` +
-            `<span class="text-xs font-semibold">${savedTok ? '✓ 1-Tap Cloud Sync Connected' : '1-Tap Cloud Pull (One-Time 30s Setup)'}</span>` +
-            `<a class="text-xs kwi-link" href="${ghNewTokenUrl}" target="_blank" rel="noopener noreferrer">Create GitHub Token ↗</a>` +
-          `</div>` +
-          (!savedTok
-            ? `<ol class="text-xs mb-2 pl-4" style="color:var(--kwi-ink-muted);line-height:1.45;list-style:decimal;">` +
-                `<li>Click <strong>Create GitHub Token ↗</strong> above</li>` +
-                `<li>Select <strong>Only select repositories → jpn-realestate-analysis</strong> &amp; set <strong>Actions: Read and write</strong></li>` +
-                `<li>Paste token once below (saved only in your browser) — every future tap runs the live scraper automatically!</li>` +
-              `</ol>`
-            : '') +
-          `<input id="ll-gh-token" type="password" class="kwi-input w-full mb-2" placeholder="Paste fine-grained GitHub PAT (saved locally in this browser)" value="${esc(savedTok)}" />` +
-          `<div class="flex flex-wrap gap-2">` +
-            `<button type="button" class="kwi-btn kwi-btn-primary kwi-btn-compact" id="ll-trigger-gh" data-testid="trigger-live-scrape-btn">↻ Start Live Data Pull Now</button>` +
-            `<a class="kwi-btn kwi-btn-compact" href="${ghActionsUrl}" target="_blank" rel="noopener noreferrer">Run on GitHub (No Token) ↗</a>` +
-          `</div>` +
-          `<div id="ll-gh-status" class="text-xs mt-2" style="color:var(--kwi-ink-muted);"></div>` +
-        `</div>` +
-        `<div class="p-3 rounded-lg" style="background:var(--kwi-surface-2,rgba(176,141,87,0.06));border:1px solid var(--kwi-border);">` +
-          `<div class="text-xs font-semibold mb-1.5">Reload Latest Snapshot / Local Import</div>` +
-          `<div class="flex flex-wrap gap-2 items-center">` +
-            `<button type="button" class="kwi-btn kwi-btn-compact" id="ll-reload-json">Reload Latest JSON ↻</button>` +
-            `<label class="kwi-btn kwi-btn-compact" style="cursor:pointer;">Load Local live_listings.json<input id="ll-file-input" type="file" accept=".json" style="display:none;" /></label>` +
-          `</div>` +
-          `<div class="text-xs mt-2" style="color:var(--kwi-ink-muted);">Auto-runs weekly every <strong>Monday 06:00 JST</strong>. Pull down from the top of the page anytime to reload.</div>` +
-        `</div>` +
-      `</div>`;
-    document.body.appendChild(bg);
-
-    bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-ll-close]')) bg.remove(); });
-
-    const statusEl = bg.querySelector('#ll-gh-status');
-    bg.querySelector('#ll-trigger-gh').addEventListener('click', async () => {
-      const tok = bg.querySelector('#ll-gh-token').value.trim();
-      if (!tok) {
-        statusEl.innerHTML = `No token saved yet — <a class="kwi-link" href="${ghActionsUrl}" target="_blank" rel="noopener noreferrer">click here to run in 1 tap on GitHub Actions ↗</a>, or click <strong>Create GitHub Token ↗</strong> above for in-app 1-tap sync.`;
-        return;
-      }
-      try { localStorage.setItem(TOKEN_KEY, tok); } catch (_) {}
-      await dispatchScrape(tok, statusEl);
-    });
-
-    bg.querySelector('#ll-reload-json').addEventListener('click', async () => {
-      statusEl.textContent = 'Reloading data/live_listings.json…';
-      await loadListings(true);
-      mountActiveTab();
-      if (KWI.dealAlerts && KWI.dealAlerts.refresh) KWI.dealAlerts.refresh();
-      bg.remove();
-    });
-
-    bg.querySelector('#ll-file-input').addEventListener('change', (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (!f) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const parsed = JSON.parse(String(reader.result || '{}'));
-          if (parsed && (parsed.towers || parsed.coastal)) {
-            listingsData = parsed;
-            mountActiveTab();
-            bg.remove();
-          }
-        } catch (_) {
-          statusEl.innerHTML = '<span style="color:var(--kwi-risk);">Invalid JSON file.</span>';
-        }
-      };
-      reader.readAsText(f);
-    });
-  }
-
-  function injectSyncButton() {
-    if (document.getElementById('kwi-sync-btn')) return;
-    const alertsBtn = document.getElementById('kwi-alerts-btn');
-    const wlBtn = document.querySelector('[data-testid="watchlist-trigger"]');
-    const toolbar = (alertsBtn && alertsBtn.parentNode) || (wlBtn && wlBtn.parentNode) || document.querySelector('.kwi-toolbar');
-    if (!toolbar) return;
-
-    const btn = document.createElement('button');
-    btn.id = 'kwi-sync-btn';
-    btn.type = 'button';
-    btn.className = 'kwi-btn kwi-btn-compact';
-    btn.setAttribute('data-testid', 'sync-data-btn');
-    btn.title = 'Pull fresh open listings now (weekly + on-demand)';
-    btn.textContent = '↻ Sync Data';
-    btn.addEventListener('click', openRefreshModal);
-    const anchor = alertsBtn || wlBtn;
-    if (anchor && anchor.parentNode === toolbar) {
-      toolbar.insertBefore(btn, anchor.nextSibling);
-    } else {
-      toolbar.appendChild(btn);
-    }
-  }
-
   function wirePhotoFlip(hostEl) {
     hostEl.querySelectorAll('[data-ll-flip]').forEach(btn => {
       btn.addEventListener('click', (e) => {
@@ -554,7 +319,7 @@
     });
   }
 
-  function placeNearTop(rootEl, host, preferAfterSelector) {
+  function placeAfterDossierOrHero(rootEl, host, preferAfterSelector) {
     const stack = rootEl.querySelector('.kwi-stack') || rootEl;
     const anchor = preferAfterSelector ? rootEl.querySelector(preferAfterSelector) : null;
     const anchorCard = anchor ? (anchor.closest('section.kwi-card') || anchor) : null;
@@ -585,7 +350,8 @@
       host.className = 'kwi-card';
       host.setAttribute('data-testid', 'tower-live-listings');
     }
-    placeNearTop(rootEl, host, '#lux-tower-dossier');
+    // Always keep High-Rise Details / Architectural Dossier ABOVE open listings!
+    placeAfterDossierOrHero(rootEl, host, '[data-testid="wangan-property-dossier"]');
 
     const rawItems = (listingsData && listingsData.towers && listingsData.towers[tower.id]) || [];
     const items = sortTowerItems(filterTowerByLayout(rawItems));
@@ -656,8 +422,7 @@
         `</div>` +
         `<div class="flex flex-wrap items-center gap-2">` +
           `<span class="kwi-badge kwi-badge-wangan tabular-nums">${items.length}${items.length !== rawItems.length ? ' / ' + rawItems.length : ''} active unit${items.length === 1 ? '' : 's'}</span>` +
-          `<span class="ll-fresh-pill" data-testid="listings-freshness" title="Last scraped ${esc(fresh.detail)}"><span class="ll-dot ${fresh.dot}"></span>${esc(fresh.label)} · ${esc(fresh.ageLabel)} (${esc(fresh.detail)})</span>` +
-          `<button type="button" class="kwi-btn kwi-btn-compact" data-ll-refresh="1">Refresh ↻</button>` +
+          `<span class="ll-fresh-pill" data-testid="listings-freshness" title="Auto-updates daily at 06:00 JST"><span class="ll-dot ${fresh.dot}"></span>${esc(fresh.label)} · ${esc(fresh.ageLabel)} · Daily 06:00 JST</span>` +
         `</div>` +
       `</div>` +
       `<div class="ll-controls">` +
@@ -675,13 +440,10 @@
       `<div class="ll-portals">` +
         `<span class="ll-portals-lbl">Break out to official sites:</span>` +
         portals.map(p => `<a class="ll-portal-link" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.name)} ↗</a>`).join('') +
-        `<span class="text-xs ml-auto" style="color:var(--kwi-ink-muted);">Pull down to refresh</span>` +
       `</div>` +
       cardsHtml;
 
     wirePhotoFlip(host);
-    const refBtn = host.querySelector('[data-ll-refresh]');
-    if (refBtn) refBtn.addEventListener('click', openRefreshModal);
 
     const showAllBtn = host.querySelector('[data-ll-show-all="tower"]');
     if (showAllBtn) showAllBtn.addEventListener('click', () => { showAllState.tower = true; renderTowerListings(rootEl); });
@@ -696,14 +458,14 @@
     host.querySelectorAll('[data-ll-open-plan]').forEach(el => {
       el.addEventListener('click', (e) => {
         if (e.target.closest('[data-ll-flip]')) return;
-        const it = items[Number(el.dataset.llOpenPlan)];
-        if (it) openFloorPlanModal(it, tower.name, fallbackImg, el.tagName === 'BUTTON');
+        const it = shownItems[Number(el.dataset.llOpenPlan)];
+        if (it) openFloorPlanModal(it, tower.name, fallbackImg);
       });
     });
 
     host.querySelectorAll('[data-ll-eval]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const it = items[Number(btn.dataset.llEval)];
+        const it = shownItems[Number(btn.dataset.llEval)];
         if (!it) return;
         const pIn = rootEl.querySelector('#wg-deal-price');
         const aIn = rootEl.querySelector('#wg-deal-area');
@@ -733,7 +495,7 @@
       host.className = 'kwi-card';
       host.setAttribute('data-testid', 'coastal-live-listings');
     }
-    placeNearTop(rootEl, host, null);
+    placeAfterDossierOrHero(rootEl, host, null);
 
     const rawItems = (listingsData && listingsData.coastal && listingsData.coastal[city.code]) || [];
     const items = sortCoastalItems(rawItems);
@@ -792,7 +554,7 @@
           );
         }).join('')}</div>` +
         (hasMore ? `<div class="mt-3 text-center"><button type="button" class="kwi-btn kwi-btn-compact" data-ll-show-all="coastal">Show All ${items.length} Active Lots ↓</button></div>` : '')
-      : `<div class="p-4 mt-2 rounded-lg text-xs" style="background:var(--kwi-surface-2,rgba(176,141,87,0.06));border:1px solid var(--kwi-border);color:var(--kwi-ink-muted);">No active land lots matched in the latest snapshot for <strong>${esc(city.name)}</strong>. Use the official portal links below or pull down / click <strong>Refresh ↻</strong>.</div>`;
+      : `<div class="p-4 mt-2 rounded-lg text-xs" style="background:var(--kwi-surface-2,rgba(176,141,87,0.06));border:1px solid var(--kwi-border);color:var(--kwi-ink-muted);">No active land lots matched in the latest snapshot for <strong>${esc(city.name)}</strong>. Use the official portal links below.</div>`;
 
     host.innerHTML =
       `<div class="kwi-card-header">` +
@@ -802,8 +564,7 @@
         `</div>` +
         `<div class="flex flex-wrap items-center gap-2">` +
           `<span class="kwi-badge ${city.region === 'Shonan' ? 'kwi-badge-shonan' : 'kwi-badge-chiba'} tabular-nums">${items.length} active lot${items.length === 1 ? '' : 's'}</span>` +
-          `<span class="ll-fresh-pill" data-testid="listings-freshness" title="Last scraped ${esc(fresh.detail)}"><span class="ll-dot ${fresh.dot}"></span>${esc(fresh.label)} · ${esc(fresh.ageLabel)} (${esc(fresh.detail)})</span>` +
-          `<button type="button" class="kwi-btn kwi-btn-compact" data-ll-refresh="1">Refresh ↻</button>` +
+          `<span class="ll-fresh-pill" data-testid="listings-freshness" title="Auto-updates daily at 06:00 JST"><span class="ll-dot ${fresh.dot}"></span>${esc(fresh.label)} · ${esc(fresh.ageLabel)} · Daily 06:00 JST</span>` +
         `</div>` +
       `</div>` +
       `<div class="ll-controls">` +
@@ -812,18 +573,15 @@
             sortOpts.map(o => `<option value="${o[0]}"${uiState.coastalSort === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('') +
           `</select>` +
         `</div>` +
-        `<span class="text-xs" style="color:var(--kwi-ink-muted);">Click any lot photo or <strong>📐 Plot / Photos</strong> to zoom</span>` +
+        `<span class="text-xs" style="color:var(--kwi-ink-muted);">Click any plot map or <strong>📐 Plot Map</strong> to zoom</span>` +
       `</div>` +
       `<div class="ll-portals">` +
         `<span class="ll-portals-lbl">Break out to official sites:</span>` +
         portals.map(p => `<a class="ll-portal-link" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.name)} ↗</a>`).join('') +
-        `<span class="text-xs ml-auto" style="color:var(--kwi-ink-muted);">Pull down to refresh</span>` +
       `</div>` +
       cardsHtml;
 
     wirePhotoFlip(host);
-    const refBtn = host.querySelector('[data-ll-refresh]');
-    if (refBtn) refBtn.addEventListener('click', openRefreshModal);
 
     const showAllBtn = host.querySelector('[data-ll-show-all="coastal"]');
     if (showAllBtn) showAllBtn.addEventListener('click', () => { showAllState.coastal = true; renderCoastalListings(rootEl); });
@@ -834,102 +592,10 @@
     host.querySelectorAll('[data-ll-open-plan]').forEach(el => {
       el.addEventListener('click', (e) => {
         if (e.target.closest('[data-ll-flip]')) return;
-        const it = items[Number(el.dataset.llOpenPlan)];
-        if (it) openFloorPlanModal(it, city.name + ' (' + city.region + ')', fallbackImg, el.tagName === 'BUTTON');
+        const it = shownItems[Number(el.dataset.llOpenPlan)];
+        if (it) openFloorPlanModal(it, city.name + ' (' + city.region + ')', fallbackImg);
       });
     });
-  }
-
-  /* ========================================================================
-     Pull-to-Refresh (Touch on Mobile/Tablet + Mouse Drag at Top of Page)
-     ======================================================================== */
-  let ptrBar = null;
-  let ptrBusy = false;
-
-  function ensurePtrBar() {
-    if (ptrBar) return ptrBar;
-    ptrBar = document.createElement('div');
-    ptrBar.id = 'kwi-ptr-bar';
-    ptrBar.setAttribute('data-testid', 'pull-to-refresh-bar');
-    ptrBar.setAttribute('aria-live', 'polite');
-    ptrBar.innerHTML = `<span class="ptr-icon">↓</span><span class="ptr-txt">Pull down to refresh listings…</span>`;
-    document.body.appendChild(ptrBar);
-    return ptrBar;
-  }
-
-  async function pullRefresh() {
-    if (ptrBusy) return;
-    ptrBusy = true;
-    const bar = ensurePtrBar();
-    bar.classList.remove('is-ready');
-    bar.classList.add('is-spinning');
-    bar.style.transform = 'translate(-50%, 0%)';
-    bar.querySelector('.ptr-icon').textContent = '↻';
-    bar.querySelector('.ptr-txt').textContent = 'Refreshing latest listings snapshot…';
-
-    await loadListings(true);
-    mountActiveTab();
-
-    const fresh = getFreshnessInfo(listingsData && listingsData.updatedAt);
-    bar.classList.remove('is-spinning');
-    bar.querySelector('.ptr-icon').textContent = '✓';
-    bar.querySelector('.ptr-txt').textContent = `Listings synced · ${fresh.label} (${fresh.ageLabel})`;
-
-    setTimeout(() => {
-      bar.style.transform = 'translate(-50%, -110%)';
-      ptrBusy = false;
-    }, 1500);
-  }
-
-  function initPullToRefresh() {
-    const THRESHOLD = 64;
-    let startY = null;
-    let pulled = 0;
-
-    function onStart(y, target) {
-      if (ptrBusy || window.scrollY > 2) return;
-      if (target && target.closest('input, select, textarea, button, a, .leaflet-container')) return;
-      startY = y;
-      pulled = 0;
-    }
-
-    function onMove(y) {
-      if (startY === null || ptrBusy) return;
-      if (window.scrollY > 2) { startY = null; return; }
-      const dy = y - startY;
-      if (dy <= 6) return;
-      pulled = Math.min(110, dy * 0.55);
-      const bar = ensurePtrBar();
-      const pct = Math.min(0, -110 + (pulled / THRESHOLD) * 110);
-      bar.style.transform = `translate(-50%, ${pct.toFixed(0)}%)`;
-      if (pulled >= THRESHOLD) {
-        bar.classList.add('is-ready');
-        bar.querySelector('.ptr-icon').textContent = '↻';
-        bar.querySelector('.ptr-txt').textContent = 'Release to refresh live listings…';
-      } else {
-        bar.classList.remove('is-ready');
-        bar.querySelector('.ptr-icon').textContent = '↓';
-        bar.querySelector('.ptr-txt').textContent = 'Pull down to refresh live listings…';
-      }
-    }
-
-    function onEnd() {
-      if (startY === null) return;
-      const shouldRun = pulled >= THRESHOLD;
-      startY = null;
-      pulled = 0;
-      if (shouldRun) pullRefresh();
-      else if (ptrBar) ptrBar.style.transform = 'translate(-50%, -110%)';
-    }
-
-    window.addEventListener('touchstart', (e) => { if (e.touches.length === 1) onStart(e.touches[0].clientY, e.target); }, { passive: true });
-    window.addEventListener('touchmove', (e) => { if (e.touches.length === 1) onMove(e.touches[0].clientY); }, { passive: true });
-    window.addEventListener('touchend', onEnd, { passive: true });
-
-    let mouseDown = false;
-    window.addEventListener('mousedown', (e) => { if (e.button === 0) { mouseDown = true; onStart(e.clientY, e.target); } });
-    window.addEventListener('mousemove', (e) => { if (mouseDown) onMove(e.clientY); });
-    window.addEventListener('mouseup', () => { if (mouseDown) { mouseDown = false; onEnd(); } });
   }
 
   function mountActiveTab() {
@@ -945,14 +611,13 @@
 
   function boot() {
     injectStyles();
-    initPullToRefresh();
-    injectSyncButton();
-    setTimeout(injectSyncButton, 700);
-    loadListings(false).then(() => mountActiveTab());
+    loadListings().then(() => mountActiveTab());
 
     if (KWI.subscribe) {
       KWI.subscribe(() => {
-        setTimeout(mountActiveTab, 120);
+        showAllState.tower = false;
+        showAllState.coastal = false;
+        setTimeout(mountActiveTab, 160);
       });
     }
 
@@ -962,9 +627,9 @@
       let timer = null;
       const obs = new MutationObserver(() => {
         clearTimeout(timer);
-        timer = setTimeout(mountActiveTab, 140);
+        timer = setTimeout(mountActiveTab, 180);
       });
-      obs.observe(el, { childList: true });
+      obs.observe(el, { childList: true, subtree: true });
     });
   }
 
@@ -974,5 +639,5 @@
     boot();
   }
 
-  KWI.liveListings = { reload: () => loadListings(true).then(mountActiveTab), pullRefresh, openRefreshModal };
+  KWI.liveListings = { loadListings };
 })(window.KWI || (window.KWI = {}));

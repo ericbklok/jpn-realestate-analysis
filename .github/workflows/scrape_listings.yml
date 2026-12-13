@@ -2,8 +2,8 @@ name: Scrape Live Waterfront Listings
 
 on:
   schedule:
-    # Weekly every Sunday at 21:00 UTC (Monday 06:00 JST)
-    - cron: '0 21 * * 0'
+    # Daily at 21:00 UTC (06:00 JST every morning)
+    - cron: '0 21 * * *'
   workflow_dispatch:
 
 permissions:
