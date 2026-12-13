@@ -144,7 +144,17 @@ def parse_suumo_cards(raw_html: str):
             v = strip_tags(m_dl.group(2))
             if k:
                 fields[k] = v
-        items.append({"title": title, "url": href, "fields": fields})
+        imgs = []
+        for m_img in re.finditer(r'rel="(https://img01\.suumo\.com/jj/resizeImage\?[^"]+)"', blk):
+            raw_u = html_lib.unescape(m_img.group(1))
+            if "kaisha" in raw_u:
+                continue
+            hi_u = re.sub(r"&w=\d+&h=\d+", "&w=400&h=300", raw_u)
+            if hi_u not in imgs:
+                imgs.append(hi_u)
+            if len(imgs) >= 2:
+                break
+        items.append({"title": title, "url": href, "fields": fields, "img": imgs[0] if imgs else "", "img2": imgs[1] if len(imgs) > 1 else ""})
     return items
 
 
@@ -183,6 +193,8 @@ def scrape_tower(tid: str, jp_query: str, match_token: str, max_items: int = 12)
             "floor": parse_floor(c["title"], f),
             "station": f.get("沿線・駅", "")[:55],
             "built": f.get("築年月", "")[:20],
+            "img": c.get("img", ""),
+            "img2": c.get("img2", ""),
             "source": "SUUMO",
             "url": c["url"],
         })
@@ -223,6 +235,8 @@ def scrape_coastal_city(code: str, land_url: str, jp_city: str, max_items: int =
             "ptsubo": ptsubo,
             "zoning": f.get("建ぺい率・容積率", "")[:45],
             "station": f.get("沿線・駅", "")[:55],
+            "img": c.get("img", ""),
+            "img2": c.get("img2", ""),
             "source": "SUUMO",
             "url": c["url"],
         })
