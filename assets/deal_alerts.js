@@ -194,7 +194,14 @@
           isFairOrBetter,
           layout: it.layout || '—',
           layoutRank: layoutRank(it.layout),
-          floor: it.floor || '',
+          floor: (() => {
+            const fl = it.floor ? String(it.floor).trim() : '';
+            const tot = it.totalFloors ? Number(it.totalFloors) : (tw && tw.floors ? Number(tw.floors) : 0);
+            if (fl && tot) return `Floor ${fl} / ${tot}F`;
+            if (fl) return `Floor ${fl}`;
+            if (tot) return `Floor — / ${tot}F`;
+            return '';
+          })(),
           title: it.title || tw.name,
           img: it.planImg || it.img || fallbackImg,
           fallbackImg,

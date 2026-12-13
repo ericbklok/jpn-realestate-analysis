@@ -291,7 +291,16 @@
     return () => swiped;
   }
 
-  function openFloorPlanModal(it, entityName, fallbackImg) {
+  function fmtFloorLabel(it, tower) {
+    const fl = (it && it.floor) ? String(it.floor).trim() : '';
+    const tot = (it && it.totalFloors) ? Number(it.totalFloors) : (tower && tower.floors ? Number(tower.floors) : 0);
+    if (fl && tot) return `${fl} / ${tot}F`;
+    if (fl) return fl;
+    if (tot) return `— / ${tot}F`;
+    return '';
+  }
+
+  function openFloorPlanModal(it, entityName, fallbackImg, towerObj) {
     const existing = document.getElementById('kwi-plan-modal');
     if (existing) existing.remove();
 
@@ -300,8 +309,9 @@
     const gallery = buildItemGallery(it, fallbackImg).map(g => g.url);
 
     const rateTxt = it.psqm ? F.psqm(it.psqm) : F.ptsubo(it.ptsubo);
+    const flLbl = it.psqm ? fmtFloorLabel(it, towerObj) : '';
     const specs = it.psqm
-      ? `${it.layout || '—'} · ${it.areaSqm} m²${it.floor ? ' · ' + it.floor : ''}${it.built ? ' · ' + it.built : ''}`
+      ? `${it.layout || '—'} · ${it.areaSqm} m²${flLbl ? ' · Floor ' + flLbl : ''}${it.built ? ' · ' + it.built : ''}`
       : `${it.areaSqm} m² (${it.areaTsubo} tsubo)${it.zoning ? ' · ' + it.zoning : ''}`;
 
     let activeIdx = 0;
@@ -502,7 +512,7 @@
                 `<div class="ll-meta">` +
                   `<span class="ll-chip">${esc(it.layout)}</span>` +
                   `<span class="ll-chip tabular-nums">${esc(it.areaSqm)} m²</span>` +
-                  (it.floor ? `<span class="ll-chip">${esc(it.floor)}</span>` : '') +
+                  (fmtFloorLabel(it, tower) ? `<span class="ll-chip tabular-nums" data-testid="tower-unit-floor">Floor ${esc(fmtFloorLabel(it, tower))}</span>` : '') +
                   (it.built ? `<span>${esc(it.built)}</span>` : '') +
                 `</div>` +
                 `<div class="ll-actions">` +
@@ -563,7 +573,7 @@
         if (e.target.closest('[data-ll-flip],[data-ll-prev],[data-ll-next]')) return;
         if (Date.now() - Number(el.dataset.llSwipedAt || 0) < 350) return;
         const it = shownItems[Number(el.dataset.llOpenPlan)];
-        if (it) openFloorPlanModal(it, tower.name, fallbackImg);
+        if (it) openFloorPlanModal(it, tower.name, fallbackImg, tower);
       });
     });
 

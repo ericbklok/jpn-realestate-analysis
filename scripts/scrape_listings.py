@@ -163,11 +163,47 @@ def parse_suumo_cards(raw_html: str):
     return items
 
 
-def fetch_verified_plan_img(url: str, is_coastal: bool = False) -> str:
-    """Fetch the SUUMO detail page and extract the exact explicitly tagged floor plan (間取り図) or plot map (区画図)."""
+def parse_detail_floors(raw: str):
+    """Extract (unit_floor_str, total_floors_int) from SUUMO condo detail HTML (e.g. '18階/RC48階地下1階建')."""
+    floor_str = ""
+    total_floors = 0
+    m = re.search(r"所在階/構造・階建.*?</th>\s*<td[^>]*>(.*?)</td>", raw, re.S)
+    if m:
+        txt = re.sub(r"<[^>]+>", " ", m.group(1))
+        txt = re.sub(r"\s+", " ", txt).strip()
+        # Split on '/' -> left is unit floor ('18階' or '18-19階'), right is structure/total ('RC48階地下1階建')
+        parts = txt.split("/", 1)
+        left = parts[0] if parts else txt
+        right = parts[1] if len(parts) > 1 else txt
+        mf = re.search(r"(B?\d+)\s*階", left)
+        if mf:
+            floor_str = mf.group(1) + "F"
+        mt = re.search(r"(\d+)\s*階(?:地下\d+階)?建", right)
+        if not mt:
+            mt = re.search(r"[A-Za-zＲＣＳ]+(\d+)\s*階", right)
+        if mt:
+            total_floors = int(mt.group(1))
+    if not floor_str:
+        m2 = re.search(r"所在階.*?</th>\s*<td[^>]*>(.*?)</td>", raw, re.S)
+        if m2:
+            mf = re.search(r"(B?\d+)\s*階", re.sub(r"<[^>]+>", " ", m2.group(1)))
+            if mf:
+                floor_str = mf.group(1) + "F"
+    if not total_floors:
+        m3 = re.search(r"階建.*?</th>\s*<td[^>]*>(.*?)</td>", raw, re.S)
+        if m3:
+            mt = re.search(r"(\d+)\s*階(?:地下\d+階)?建", re.sub(r"<[^>]+>", " ", m3.group(1)))
+            if mt:
+                total_floors = int(mt.group(1))
+    return floor_str, total_floors
+
+
+def fetch_verified_detail(url: str, is_coastal: bool = False):
+    """Fetch the SUUMO detail page and extract (planImg, floor, totalFloors)."""
     raw = fetch_html(url)
     if not raw:
-        return ""
+        return "", "", 0
+    plan_url = ""
     keywords = ("区画図", "敷地配置図", "配置図", "土地図", "間取り図") if is_coastal else ("間取り図", "間取図")
     for kw in keywords:
         # 1. Hidden orgn input: value='https://img01.suumo.com/...&amp;w=500,間取り図'
@@ -177,9 +213,8 @@ def fetch_verified_plan_img(url: str, is_coastal: bool = False) -> str:
         )
         if m1:
             u = html_lib.unescape(m1.group(1))
-            if "&h=" in u:
-                return re.sub(r"&w=\d+&h=\d+", "&w=600&h=450", u)
-            return re.sub(r"&w=\d+", "&w=600&h=450", u)
+            plan_url = re.sub(r"&w=\d+&h=\d+", "&w=600&h=450", u) if "&h=" in u else re.sub(r"&w=\d+", "&w=600&h=450", u)
+            break
         # 2. <img rel="https://img01.suumo.com/..." alt="間取り図">
         m2 = re.search(
             r'rel="(https://img01\.suumo\.com/jj/resizeImage\?[^"]+)"[^>]{0,120}alt="[^"]*' + kw,
@@ -187,56 +222,74 @@ def fetch_verified_plan_img(url: str, is_coastal: bool = False) -> str:
         )
         if m2:
             u = html_lib.unescape(m2.group(1))
-            return re.sub(r"&w=\d+&h=\d+", "&w=600&h=450", u)
+            plan_url = re.sub(r"&w=\d+&h=\d+", "&w=600&h=450", u)
+            break
         # 3. Direct front/gazo URL with alt="間取り図"
         m3 = re.search(
             r'rel="(https://suumo\.jp/front/gazo/[^"]+)"[^>]{0,120}alt="[^"]*' + kw,
             raw,
         )
         if m3:
-            return html_lib.unescape(m3.group(1))
-    return ""
+            plan_url = html_lib.unescape(m3.group(1))
+            break
+
+    floor_str, total_floors = ("", 0) if is_coastal else parse_detail_floors(raw)
+    return plan_url, floor_str, total_floors
 
 
-def enrich_floor_plans(out: dict, prev_plan_cache: dict = None):
-    """Fetch verified 間取り図 / 区画図 images concurrently across all scraped listings (reusing cached URLs)."""
+def enrich_floor_plans(out: dict, prev_detail_cache: dict = None):
+    """Fetch verified 間取り図 / 区画図 images and condo floor/totalFloors concurrently (reusing cached URLs)."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
-    cache = prev_plan_cache or {}
+    cache = prev_detail_cache or {}
     tasks = []
     cached_hits = 0
     for tid, items in out["towers"].items():
         for it in items:
-            if it["url"] in cache:
-                it["planImg"] = cache[it["url"]]
+            c = cache.get(it["url"])
+            if c and c.get("totalFloors"):
+                it["planImg"] = c.get("planImg", "")
+                if c.get("floor"):
+                    it["floor"] = c["floor"]
+                it["totalFloors"] = c["totalFloors"]
                 cached_hits += 1
             else:
                 tasks.append((it, False))
     for code, items in out["coastal"].items():
         for it in items:
-            if it["url"] in cache:
-                it["planImg"] = cache[it["url"]]
+            c = cache.get(it["url"])
+            if c is not None and "planImg" in c:
+                it["planImg"] = c.get("planImg", "")
                 cached_hits += 1
             else:
                 tasks.append((it, True))
 
     found_t = 0
     found_c = 0
-    print(f"Verifying exact floor plans / plot maps: {len(tasks)} new detail pages ({cached_hits} reused from cache)...")
-    with ThreadPoolExecutor(max_workers=12) as ex:
-        fut_map = {ex.submit(fetch_verified_plan_img, it["url"], is_c): (it, is_c) for it, is_c in tasks}
+    found_fl = 0
+    print(f"Verifying detail pages (floor plans + unit/total floors): {len(tasks)} new ({cached_hits} reused from cache)...")
+    with ThreadPoolExecutor(max_workers=16) as ex:
+        fut_map = {ex.submit(fetch_verified_detail, it["url"], is_c): (it, is_c) for it, is_c in tasks}
         for fut in as_completed(fut_map):
             it, is_c = fut_map[fut]
             try:
-                plan_u = fut.result() or ""
+                plan_u, fl_s, tot_fl = fut.result()
             except Exception:
-                plan_u = ""
-            it["planImg"] = plan_u
+                plan_u, fl_s, tot_fl = "", "", 0
+            if plan_u or not it.get("planImg"):
+                it["planImg"] = plan_u
+            if not is_c:
+                if fl_s:
+                    it["floor"] = fl_s
+                if tot_fl:
+                    it["totalFloors"] = tot_fl
 
     # Post-process all items (cached + freshly fetched)
     for is_c, bucket in ((False, out["towers"]), (True, out["coastal"])):
         for items in bucket.values():
             for it in items:
+                if not is_c and it.get("floor") and it.get("totalFloors"):
+                    found_fl += 1
                 plan_u = it.get("planImg") or ""
                 if plan_u:
                     if is_c:
@@ -251,7 +304,7 @@ def enrich_floor_plans(out: dict, prev_plan_cache: dict = None):
                     if not any(u.split("&w=")[0] == base_plan for u in imgs):
                         imgs.append(plan_u)
                         it["imgs"] = imgs
-    print(f"Verified floor plans total: {found_t} condo 間取り図, {found_c} coastal 区画図/plot maps.")
+    print(f"Verified totals: {found_t} condo 間取り図, {found_fl} condo floor/totalFloors, {found_c} coastal 区画図/plot maps.")
 
 
 def scrape_tower(tid: str, jp_query: str, match_token: str, max_pages: int = 6):
@@ -365,8 +418,8 @@ def main():
     now_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     out_path = os.path.join("data", "live_listings.json")
 
-    # Load previous floor-plan verification cache so unchanged listings don't re-hit detail pages
-    prev_plan_cache = {}
+    # Load previous detail cache so unchanged listings don't re-hit detail pages
+    prev_detail_cache = {}
     if os.path.exists(out_path):
         try:
             prev = json.load(open(out_path, encoding="utf-8"))
@@ -374,9 +427,21 @@ def main():
                 for arr in (prev.get(sec) or {}).values():
                     for it in arr:
                         if it.get("url") and "planImg" in it:
-                            prev_plan_cache[it["url"]] = it["planImg"]
+                            prev_detail_cache[it["url"]] = {
+                                "planImg": it.get("planImg", ""),
+                                "floor": it.get("floor", ""),
+                                "totalFloors": it.get("totalFloors", 0),
+                            }
         except Exception:
             pass
+
+    if "--backfill-floors" in sys.argv and os.path.exists(out_path):
+        out = json.load(open(out_path, encoding="utf-8"))
+        enrich_floor_plans(out, prev_detail_cache)
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+        print(f"Backfilled floors in {out_path} ({os.path.getsize(out_path):,} bytes).")
+        return
 
     out = {
         "updatedAt": now_utc,
@@ -405,7 +470,7 @@ def main():
         print(f"  Coast {code} ({jp_city:6s})     : {len(items):3d} unique land listings")
         time.sleep(0.3)
 
-    enrich_floor_plans(out, prev_plan_cache)
+    enrich_floor_plans(out, prev_detail_cache)
 
     os.makedirs("data", exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
