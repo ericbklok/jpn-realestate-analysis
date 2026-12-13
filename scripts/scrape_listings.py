@@ -149,12 +149,19 @@ def parse_suumo_cards(raw_html: str):
             raw_u = html_lib.unescape(m_img.group(1))
             if "kaisha" in raw_u:
                 continue
-            hi_u = re.sub(r"&w=\d+&h=\d+", "&w=400&h=300", raw_u)
+            hi_u = re.sub(r"&w=\d+&h=\d+", "&w=480&h=360", raw_u)
             if hi_u not in imgs:
                 imgs.append(hi_u)
-            if len(imgs) >= 2:
+            if len(imgs) >= 4:
                 break
-        items.append({"title": title, "url": href, "fields": fields, "img": imgs[0] if imgs else "", "img2": imgs[1] if len(imgs) > 1 else ""})
+        # On SUUMO, _0002.jpg is the standard floor plan (間取り図) slot; otherwise pick second image
+        plan_img = next((u for u in imgs if "_0002.jpg" in u), (imgs[1] if len(imgs) > 1 else ""))
+        # Ensure main photo prefers non-floorplan if we have another photo
+        main_img = next((u for u in imgs if u != plan_img), (imgs[0] if imgs else ""))
+        items.append({
+            "title": title, "url": href, "fields": fields,
+            "img": main_img, "img2": plan_img, "planImg": plan_img, "imgs": imgs
+        })
     return items
 
 
@@ -195,6 +202,8 @@ def scrape_tower(tid: str, jp_query: str, match_token: str, max_items: int = 12)
             "built": f.get("築年月", "")[:20],
             "img": c.get("img", ""),
             "img2": c.get("img2", ""),
+            "planImg": c.get("planImg", ""),
+            "imgs": c.get("imgs", []),
             "source": "SUUMO",
             "url": c["url"],
         })
@@ -237,6 +246,8 @@ def scrape_coastal_city(code: str, land_url: str, jp_city: str, max_items: int =
             "station": f.get("沿線・駅", "")[:55],
             "img": c.get("img", ""),
             "img2": c.get("img2", ""),
+            "planImg": c.get("planImg", ""),
+            "imgs": c.get("imgs", []),
             "source": "SUUMO",
             "url": c["url"],
         })
