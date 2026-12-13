@@ -154,15 +154,89 @@ def parse_suumo_cards(raw_html: str):
                 imgs.append(hi_u)
             if len(imgs) >= 4:
                 break
-        # On SUUMO, _0002.jpg is the standard floor plan (間取り図) slot; otherwise pick second image
-        plan_img = next((u for u in imgs if "_0002.jpg" in u), (imgs[1] if len(imgs) > 1 else ""))
-        # Ensure main photo prefers non-floorplan if we have another photo
-        main_img = next((u for u in imgs if u != plan_img), (imgs[0] if imgs else ""))
+        # Leave planImg empty until verified from the listing detail page (alt="間取り図" / "区画図")
+        main_img = imgs[0] if imgs else ""
         items.append({
             "title": title, "url": href, "fields": fields,
-            "img": main_img, "img2": plan_img, "planImg": plan_img, "imgs": imgs
+            "img": main_img, "img2": imgs[1] if len(imgs) > 1 else "", "planImg": "", "imgs": imgs
         })
     return items
+
+
+def fetch_verified_plan_img(url: str, is_coastal: bool = False) -> str:
+    """Fetch the SUUMO detail page and extract the exact explicitly tagged floor plan (間取り図) or plot map (区画図)."""
+    raw = fetch_html(url)
+    if not raw:
+        return ""
+    keywords = ("区画図", "敷地配置図", "配置図", "土地図", "間取り図") if is_coastal else ("間取り図", "間取図")
+    for kw in keywords:
+        # 1. Hidden orgn input: value='https://img01.suumo.com/...&amp;w=500,間取り図'
+        m1 = re.search(
+            r"value=['\"](https://img01\.suumo\.com/jj/resizeImage\?[^'\"]+?),[^'\"]*" + kw,
+            raw,
+        )
+        if m1:
+            u = html_lib.unescape(m1.group(1))
+            if "&h=" in u:
+                return re.sub(r"&w=\d+&h=\d+", "&w=600&h=450", u)
+            return re.sub(r"&w=\d+", "&w=600&h=450", u)
+        # 2. <img rel="https://img01.suumo.com/..." alt="間取り図">
+        m2 = re.search(
+            r'rel="(https://img01\.suumo\.com/jj/resizeImage\?[^"]+)"[^>]{0,120}alt="[^"]*' + kw,
+            raw,
+        )
+        if m2:
+            u = html_lib.unescape(m2.group(1))
+            return re.sub(r"&w=\d+&h=\d+", "&w=600&h=450", u)
+        # 3. Direct front/gazo URL with alt="間取り図"
+        m3 = re.search(
+            r'rel="(https://suumo\.jp/front/gazo/[^"]+)"[^>]{0,120}alt="[^"]*' + kw,
+            raw,
+        )
+        if m3:
+            return html_lib.unescape(m3.group(1))
+    return ""
+
+
+def enrich_floor_plans(out: dict):
+    """Fetch verified 間取り図 / 区画図 images concurrently across all scraped listings."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    tasks = []
+    for tid, items in out["towers"].items():
+        for it in items:
+            tasks.append((it, False))
+    for code, items in out["coastal"].items():
+        for it in items:
+            tasks.append((it, True))
+
+    found_t = 0
+    found_c = 0
+    print(f"Verifying exact floor plans / plot maps across {len(tasks)} detail pages...")
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        fut_map = {ex.submit(fetch_verified_plan_img, it["url"], is_c): (it, is_c) for it, is_c in tasks}
+        for fut in as_completed(fut_map):
+            it, is_c = fut_map[fut]
+            try:
+                plan_u = fut.result() or ""
+            except Exception:
+                plan_u = ""
+            it["planImg"] = plan_u
+            if plan_u:
+                if is_c:
+                    found_c += 1
+                else:
+                    found_t += 1
+                # Ensure main photo is NOT the floor plan if another photo exists
+                imgs = it.get("imgs") or []
+                base_plan = plan_u.split("&w=")[0]
+                non_plan = [u for u in imgs if u.split("&w=")[0] != base_plan]
+                if non_plan:
+                    it["img"] = non_plan[0]
+                if not any(u.split("&w=")[0] == base_plan for u in imgs):
+                    imgs.append(plan_u)
+                    it["imgs"] = imgs
+    print(f"Verified floor plans: {found_t} condo 間取り図, {found_c} coastal 区画図/plot maps.")
 
 
 def scrape_tower(tid: str, jp_query: str, match_token: str, max_items: int = 12):
@@ -202,7 +276,7 @@ def scrape_tower(tid: str, jp_query: str, match_token: str, max_items: int = 12)
             "built": f.get("築年月", "")[:20],
             "img": c.get("img", ""),
             "img2": c.get("img2", ""),
-            "planImg": c.get("planImg", ""),
+            "planImg": "",
             "imgs": c.get("imgs", []),
             "source": "SUUMO",
             "url": c["url"],
@@ -246,7 +320,7 @@ def scrape_coastal_city(code: str, land_url: str, jp_city: str, max_items: int =
             "station": f.get("沿線・駅", "")[:55],
             "img": c.get("img", ""),
             "img2": c.get("img2", ""),
-            "planImg": c.get("planImg", ""),
+            "planImg": "",
             "imgs": c.get("imgs", []),
             "source": "SUUMO",
             "url": c["url"],
@@ -275,7 +349,7 @@ def main():
         if items:
             out["stats"]["towersWithListings"] += 1
         print(f"  Tower {tid:24s}: {len(items):2d} unique listings")
-        time.sleep(0.45)
+        time.sleep(0.35)
 
     for code, (lurl, jp_city) in CITY_LAND_QUERIES.items():
         items = scrape_coastal_city(code, lurl, jp_city)
@@ -284,7 +358,9 @@ def main():
         if items:
             out["stats"]["citiesWithListings"] += 1
         print(f"  Coast {code} ({jp_city:6s})     : {len(items):2d} unique land listings")
-        time.sleep(0.45)
+        time.sleep(0.35)
+
+    enrich_floor_plans(out)
 
     os.makedirs("data", exist_ok=True)
     out_path = os.path.join("data", "live_listings.json")

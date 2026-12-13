@@ -267,14 +267,14 @@
     if (existing) existing.remove();
 
     const F = KWI.fmt;
-    const planUrl = it.planImg || it.img2 || '';
+    const planUrl = it.planImg || '';
     const rawList = Array.isArray(it.imgs) && it.imgs.length ? it.imgs.slice() : [it.img, it.img2].filter(Boolean);
-    if (planUrl && !rawList.includes(planUrl)) rawList.unshift(planUrl);
+    if (planUrl && !rawList.some(u => u.split('&w=')[0] === planUrl.split('&w=')[0])) rawList.unshift(planUrl);
     const gallery = rawList.length ? rawList : [fallbackImg];
 
     let activeIdx = 0;
     if (startOnPlan && planUrl) {
-      const pi = gallery.indexOf(planUrl);
+      const pi = gallery.findIndex(u => u.split('&w=')[0] === planUrl.split('&w=')[0]);
       if (pi >= 0) activeIdx = pi;
     }
 
@@ -493,12 +493,12 @@
       ? `<div class="ll-grid">${items.map((it, idx) => {
           const badge = dealBadge(it.psqm, tower.p25, tower.p75);
           const photo1 = it.img || fallbackImg;
-          const planImg = it.planImg || it.img2 || '';
-          const hasPlan = Boolean(planImg && planImg !== photo1);
+          const planImg = it.planImg || '';
+          const hasPlan = Boolean(planImg);
           const photoCount = Array.isArray(it.imgs) && it.imgs.length ? it.imgs.length : (hasPlan ? 2 : 1);
           return (
             `<article class="ll-card" data-ll-price="${it.priceMan}" data-ll-size="${it.areaSqm}" data-ll-psqm="${it.psqm}">` +
-              `<div class="ll-media" data-ll-open-plan="${idx}" title="Click to inspect Floor Plan &amp; Photos">` +
+              `<div class="ll-media" data-ll-open-plan="${idx}" title="Click to inspect ${hasPlan ? 'Floor Plan &amp; Photos' : 'Listing Photos'}">` +
                 `<img src="${esc(photo1)}" alt="${esc(it.title || tower.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(fallbackImg)}';" />` +
                 `<span class="kwi-badge ${badge.cls} ll-media-badge">${esc(badge.label)}</span>` +
                 (hasPlan ? `<button type="button" class="ll-media-flip" data-ll-flip="1" data-plan-lbl="📐 Floor Plan ⇄" data-img1="${esc(photo1)}" data-img2="${esc(planImg)}">📐 Floor Plan ⇄</button>` : '') +
@@ -517,7 +517,7 @@
                   (it.built ? `<span>${esc(it.built)}</span>` : '') +
                 `</div>` +
                 `<div class="ll-actions">` +
-                  `<button type="button" class="kwi-btn kwi-btn-compact" data-ll-open-plan="${idx}">📐 Floor Plan</button>` +
+                  `<button type="button" class="kwi-btn kwi-btn-compact" data-ll-open-plan="${idx}">${hasPlan ? '📐 Floor Plan' : '📷 Photos'}</button>` +
                   `<button type="button" class="kwi-btn kwi-btn-compact" data-ll-eval="${idx}">Evaluate</button>` +
                   `<a class="kwi-btn kwi-btn-compact kwi-btn-primary" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">Official ↗</a>` +
                 `</div>` +
@@ -631,12 +631,12 @@
       ? `<div class="ll-grid">${items.map((it, idx) => {
           const badge = dealBadge(it.ptsubo, p25T, p75T);
           const photo1 = it.img || fallbackImg;
-          const planImg = it.planImg || it.img2 || '';
-          const hasPlan = Boolean(planImg && planImg !== photo1);
+          const planImg = it.planImg || '';
+          const hasPlan = Boolean(planImg);
           const photoCount = Array.isArray(it.imgs) && it.imgs.length ? it.imgs.length : (hasPlan ? 2 : 1);
           return (
             `<article class="ll-card" data-ll-price="${it.priceMan}" data-ll-size="${it.areaSqm}" data-ll-ptsubo="${it.ptsubo}">` +
-              `<div class="ll-media" data-ll-open-plan="${idx}" title="Click to inspect Plot Plan &amp; Photos">` +
+              `<div class="ll-media" data-ll-open-plan="${idx}" title="Click to inspect ${hasPlan ? 'Plot Plan &amp; Photos' : 'Lot Photos'}">` +
                 `<img src="${esc(photo1)}" alt="${esc(it.title || city.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(fallbackImg)}';" />` +
                 `<span class="kwi-badge ${badge.cls} ll-media-badge">${esc(badge.label)}</span>` +
                 (hasPlan ? `<button type="button" class="ll-media-flip" data-ll-flip="1" data-plan-lbl="📐 Plot Map ⇄" data-img1="${esc(photo1)}" data-img2="${esc(planImg)}">📐 Plot Map ⇄</button>` : '') +
@@ -654,7 +654,7 @@
                   (it.zoning ? `<span>${esc(it.zoning)}</span>` : '') +
                 `</div>` +
                 `<div class="ll-actions">` +
-                  `<button type="button" class="kwi-btn kwi-btn-compact" data-ll-open-plan="${idx}">📐 Plot / Photos</button>` +
+                  `<button type="button" class="kwi-btn kwi-btn-compact" data-ll-open-plan="${idx}">${hasPlan ? '📐 Plot Map' : '📷 Photos'}</button>` +
                   `<a class="kwi-btn kwi-btn-compact kwi-btn-primary" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">Official Listing ↗</a>` +
                 `</div>` +
               `</div>` +
