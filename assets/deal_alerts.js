@@ -623,7 +623,8 @@
       const stats = (priceHistoryData && priceHistoryData.stats) || {};
       const dates = (priceHistoryData && priceHistoryData.dates) || [];
       const rangeStr = dates.length >= 2 ? `${fmtShortDate(dates[0])} – ${fmtShortDate(dates[dates.length - 1])}` : (dates[0] || 'Daily');
-      const pool = phMode === 'drops' ? allDrops : (phMode === 'hikes' ? allHikes : allNew);
+      const allMotivated = (priceHistoryData && Array.isArray(priceHistoryData.repeatCutters)) ? priceHistoryData.repeatCutters : [];
+      const pool = phMode === 'drops' ? allDrops : (phMode === 'motivated' ? allMotivated : (phMode === 'hikes' ? allHikes : allNew));
       const filtered = phKind === 'all' ? pool : pool.filter(x => x.k === phKind);
       const shown = filtered.slice(0, phLimit);
       const remaining = filtered.length - shown.length;
@@ -632,10 +633,11 @@
         `<div class="da-filter-card flex flex-col gap-2" data-testid="da-price-history-summary">` +
           `<div class="text-xs" style="color:var(--kwi-ink-muted);">` +
             `Tracking <strong>${(stats.activeCount || 0).toLocaleString()}</strong> active listings across <strong>${dates.length || 1} day${dates.length === 1 ? '' : 's'}</strong> (${esc(rangeStr)}) · ` +
-            `<strong>${allDrops.length}</strong> drops · <strong>${allNew.length}</strong> new today · <strong>${stats.removedToday || 0}</strong> delisted.` +
+            `<strong>${allDrops.length}</strong> drops · <strong>${allMotivated.length}</strong> motivated/deep · <strong>${allNew.length}</strong> new today.` +
           `</div>` +
           `<div class="flex flex-wrap gap-1.5">` +
             `<button type="button" class="kwi-pill${phMode === 'drops' ? ' is-active' : ''}" data-ph-mode="drops" data-testid="ph-mode-drops">📉 Price Drops (${allDrops.length})</button>` +
+            `<button type="button" class="kwi-pill${phMode === 'motivated' ? ' is-active' : ''}" data-ph-mode="motivated" data-testid="ph-mode-motivated">🔥 Motivated / Deep (${allMotivated.length})</button>` +
             `<button type="button" class="kwi-pill${phMode === 'new' ? ' is-active' : ''}" data-ph-mode="new" data-testid="ph-mode-new">✨ New Today (${allNew.length})</button>` +
             `<button type="button" class="kwi-pill${phMode === 'hikes' ? ' is-active' : ''}" data-ph-mode="hikes" data-testid="ph-mode-hikes">📈 Hikes (${allHikes.length})</button>` +
           `</div>` +
@@ -646,7 +648,7 @@
           `</div>` +
         `</div>` +
         (shown.length
-          ? shown.map(x => renderHistoryCardHtml(x, phMode)).join('') +
+          ? shown.map(x => renderHistoryCardHtml(x, phMode === 'motivated' ? 'drops' : phMode)).join('') +
             (remaining > 0
               ? `<div class="flex justify-center gap-2 pt-1 pb-3" style="flex-shrink:0;">` +
                   `<button type="button" class="kwi-btn kwi-btn-compact" id="da-ph-more">Load More (+30)</button>` +

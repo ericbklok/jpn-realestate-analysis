@@ -304,16 +304,55 @@
     const ph = KWI.priceHistory && KWI.priceHistory.get ? KWI.priceHistory.get(url) : null;
     if (!ph) return '';
     const F = KWI.fmt;
+    const cuts = Array.isArray(ph.h)
+      ? ph.h.reduce((acc, pt, i) => (i > 0 && Number(pt[1]) < Number(ph.h[i - 1][1]) - 0.1 ? acc + 1 : acc), 0)
+      : 0;
+    const domDays = (ph.fs && ph.ls)
+      ? Math.max(0, Math.round((Date.parse(ph.ls + 'T00:00:00Z') - Date.parse(ph.fs + 'T00:00:00Z')) / 86400000))
+      : 0;
     if (ph.isDrop) {
       return `<div class="flex items-center gap-1.5 flex-wrap" style="font-size:0.7rem;" data-testid="listing-price-drop">` +
         `<span style="text-decoration:line-through;color:var(--kwi-ink-muted);">${esc(F.money(ph.p0))}</span>` +
         `<span style="font-weight:700;padding:0.08rem 0.42rem;border-radius:999px;background:rgba(21,128,61,0.14);color:#15803D;">📉 -${esc(F.money(Math.abs(ph.diff)))} (${ph.pct}%)</span>` +
+        (cuts >= 2 ? `<span style="font-weight:700;padding:0.08rem 0.4rem;border-radius:999px;background:rgba(180,83,9,0.16);color:#B45309;">🔥 ${cuts} Cuts</span>` : '') +
+        (domDays >= 2 ? `<span style="color:var(--kwi-ink-muted);font-size:0.67rem;">${domDays}d tracked</span>` : '') +
       `</div>`;
     }
     if (ph.isNewToday) {
       return `<div style="font-size:0.68rem;"><span style="font-weight:700;padding:0.08rem 0.42rem;border-radius:999px;background:rgba(37,99,235,0.13);color:#1D4ED8;">✨ New Today</span></div>`;
     }
+    if (domDays >= 3) {
+      return `<div style="font-size:0.67rem;color:var(--kwi-ink-muted);">Tracked ${domDays}d · No price cuts</div>`;
+    }
     return '';
+  }
+
+  function renderHealthStripHtml(kind, entityId, mlitRef, labelName) {
+    const data = KWI.priceHistory && KWI.priceHistory.getData ? KWI.priceHistory.getData() : null;
+    if (!data) return '';
+    const s = kind === 'tower'
+      ? (data.towerTrends && data.towerTrends[entityId])
+      : (data.coastalTrends && data.coastalTrends[entityId]);
+    if (!s || !s.active) return '';
+
+    const askVal = kind === 'tower' ? s.medAskPsqm : s.medAskTsubo;
+    const spread = (mlitRef > 0 && askVal > 0) ? Math.round(((askVal - mlitRef) / mlitRef) * 1000) / 10 : null;
+    const spreadStr = spread !== null ? `${spread >= 0 ? '+' : ''}${spread}% vs MLIT` : '—';
+    const spreadCol = spread === null ? 'var(--kwi-ink)' : (spread <= 0 ? '#15803D' : (spread <= 10 ? '#B45309' : '#B91C1C'));
+
+    return (
+      `<div class="ll-controls" style="background:rgba(176,141,87,0.08);border-color:rgba(176,141,87,0.32);" data-testid="${kind}-health-strip">` +
+        `<div class="flex flex-wrap items-center gap-3 text-xs tabular-nums">` +
+          `<span><strong>Cut Rate:</strong> <span style="color:${s.cutRate >= 8 ? '#15803D' : 'var(--kwi-ink)'};font-weight:700;">${s.cutRate}%</span> (${s.drops} cut${s.drops === 1 ? '' : 's'}${s.avgCut ? ', avg -' + s.avgCut + '%' : ''})</span>` +
+          `<span><strong>Ask Spread:</strong> <span style="color:${spreadCol};font-weight:700;">${esc(spreadStr)}</span></span>` +
+          `<span><strong>7d Absorption:</strong> <strong>${s.absorptionPct}%</strong> (${s.rem7d} delisted)</span>` +
+          `<span><strong>Med Tracked:</strong> ${s.medDom}d</span>` +
+        `</div>` +
+        (kind === 'tower'
+          ? `<button type="button" class="kwi-btn kwi-btn-compact" data-ll-open-trend="${esc(entityId)}" data-testid="open-tower-trend-btn">📊 ${esc(labelName)} Price Trends →</button>`
+          : '') +
+      `</div>`
+    );
   }
 
   function openFloorPlanModal(it, entityName, fallbackImg, towerObj) {
@@ -565,6 +604,7 @@
           `<span class="ll-fresh-pill" data-testid="listings-freshness" title="Auto-updates daily at 06:00 JST"><span class="ll-dot ${fresh.dot}"></span>${esc(fresh.label)} · ${esc(fresh.ageLabel)} · Daily 06:00 JST</span>` +
         `</div>` +
       `</div>` +
+      renderHealthStripHtml('tower', tower.id, Number(tower.pLatest || tower.medRecent || 0), tower.name) +
       `<div class="ll-controls">` +
         `<div class="ll-ctrl-group">` +
           `<select id="ll-tower-sort" class="kwi-select" data-testid="tower-listings-sort" aria-label="Sort condo listings">` +
@@ -584,6 +624,13 @@
       cardsHtml;
 
     wirePhotoFlip(host, shownItems, fallbackImg);
+
+    const trendBtn = host.querySelector('[data-ll-open-trend]');
+    if (trendBtn) {
+      trendBtn.addEventListener('click', () => {
+        if (KWI.marketPulse && KWI.marketPulse.openTower) KWI.marketPulse.openTower(trendBtn.dataset.llOpenTrend);
+      });
+    }
 
     const showAllBtn = host.querySelector('[data-ll-show-all="tower"]');
     if (showAllBtn) showAllBtn.addEventListener('click', () => { showAllState.tower = true; renderTowerListings(rootEl); });
@@ -721,6 +768,7 @@
           `<span class="ll-fresh-pill" data-testid="listings-freshness" title="Auto-updates daily at 06:00 JST"><span class="ll-dot ${fresh.dot}"></span>${esc(fresh.label)} · ${esc(fresh.ageLabel)} · Daily 06:00 JST</span>` +
         `</div>` +
       `</div>` +
+      renderHealthStripHtml('coastal', city.code, Number(city.medTsubo || 0), city.name) +
       `<div class="ll-controls">` +
         `<div class="ll-ctrl-group">` +
           `<select id="ll-coastal-sort" class="kwi-select" data-testid="coastal-listings-sort" aria-label="Sort coastal land listings">` +
