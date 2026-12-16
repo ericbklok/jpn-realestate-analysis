@@ -25,15 +25,16 @@ jobs:
         run: |
           python3 scripts/scrape_listings.py
           python3 scripts/scrape_houses.py
+          python3 scripts/update_price_history.py
 
-      - name: Commit updated live_listings.json and houses_listings.json
+      - name: Commit updated live_listings.json, houses_listings.json and price_history.json
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/live_listings.json data/houses_listings.json
+          git add data/live_listings.json data/houses_listings.json data/price_history.json
           if git diff --staged --quiet; then
             echo "No listing changes to commit."
           else
-            git commit -m "chore: refresh daily live waterfront listings and houses"
+            git commit -m "chore: refresh daily live waterfront listings, houses and price history"
             git push
           fi

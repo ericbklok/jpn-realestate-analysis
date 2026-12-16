@@ -300,6 +300,22 @@
     return '';
   }
 
+  function priceDropChipHtml(url) {
+    const ph = KWI.priceHistory && KWI.priceHistory.get ? KWI.priceHistory.get(url) : null;
+    if (!ph) return '';
+    const F = KWI.fmt;
+    if (ph.isDrop) {
+      return `<div class="flex items-center gap-1.5 flex-wrap" style="font-size:0.7rem;" data-testid="listing-price-drop">` +
+        `<span style="text-decoration:line-through;color:var(--kwi-ink-muted);">${esc(F.money(ph.p0))}</span>` +
+        `<span style="font-weight:700;padding:0.08rem 0.42rem;border-radius:999px;background:rgba(21,128,61,0.14);color:#15803D;">📉 -${esc(F.money(Math.abs(ph.diff)))} (${ph.pct}%)</span>` +
+      `</div>`;
+    }
+    if (ph.isNewToday) {
+      return `<div style="font-size:0.68rem;"><span style="font-weight:700;padding:0.08rem 0.42rem;border-radius:999px;background:rgba(37,99,235,0.13);color:#1D4ED8;">✨ New Today</span></div>`;
+    }
+    return '';
+  }
+
   function openFloorPlanModal(it, entityName, fallbackImg, towerObj) {
     const existing = document.getElementById('kwi-plan-modal');
     if (existing) existing.remove();
@@ -313,6 +329,13 @@
     const specs = it.psqm
       ? `${it.layout || '—'} · ${it.areaSqm} m²${flLbl ? ' · Floor ' + flLbl : ''}${it.built ? ' · ' + it.built : ''}`
       : `${it.areaSqm} m² (${it.areaTsubo} tsubo)${it.zoning ? ' · ' + it.zoning : ''}`;
+    const ph = KWI.priceHistory && KWI.priceHistory.get ? KWI.priceHistory.get(it.url) : null;
+    const phTimeline = ph && ph.h && ph.h.length
+      ? `<div class="mt-2 px-3 py-1.5 rounded-lg text-xs" style="background:var(--kwi-surface-2,rgba(176,141,87,0.06));border:1px solid var(--kwi-border);" data-testid="modal-price-history">` +
+          `<strong>Price History:</strong> ${esc(KWI.priceHistory.formatTimeline(ph.h))}` +
+          (ph.isDrop ? ` <span style="color:#15803D;font-weight:700;">(📉 -${esc(F.money(Math.abs(ph.diff)))} / ${ph.pct}%)</span>` : '') +
+        `</div>`
+      : '';
 
     let activeIdx = 0;
     const bg = document.createElement('div');
@@ -341,6 +364,7 @@
             `</button>`
           ).join('') +
         `</div>` +
+        phTimeline +
         `<div class="flex flex-wrap items-center justify-between gap-2 mt-3 pt-2 border-t" style="border-color:var(--kwi-border);">` +
           `<div class="text-xs" style="color:var(--kwi-ink-muted);max-width:500px;">${esc(it.title || entityName)}${gallery.length > 1 ? ' · Swipe or use ‹ › / ← →' : ''}</div>` +
           `<a class="kwi-btn kwi-btn-primary kwi-btn-compact" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">Open Official SUUMO Listing ↗</a>` +
@@ -455,9 +479,11 @@
     // Always keep High-Rise Details / Architectural Dossier ABOVE open listings!
     placeAfterDossierOrHero(rootEl, host, '[data-testid="wangan-property-dossier"]');
 
+    const phStamp = (KWI.priceHistory && KWI.priceHistory.getData && KWI.priceHistory.getData()) ? KWI.priceHistory.getData().updatedAt : '0';
     const sig = [
       tower.id,
       listingsData ? listingsData.updatedAt : 'loading',
+      phStamp,
       uiState.towerSort,
       uiState.towerLayout,
       showAllState.tower ? 'all' : '24',
@@ -508,6 +534,7 @@
                   `<div class="ll-price tabular-nums">${esc(F.money(it.priceMan))}</div>` +
                   `<div class="ll-rate tabular-nums">${esc(F.psqm(it.psqm))}</div>` +
                 `</div>` +
+                priceDropChipHtml(it.url) +
                 `<div class="ll-title">${esc(it.title || it.building)}</div>` +
                 `<div class="ll-meta">` +
                   `<span class="ll-chip">${esc(it.layout)}</span>` +
@@ -611,9 +638,11 @@
     }
     placeAfterDossierOrHero(rootEl, host, null);
 
+    const phStamp = (KWI.priceHistory && KWI.priceHistory.getData && KWI.priceHistory.getData()) ? KWI.priceHistory.getData().updatedAt : '0';
     const sig = [
       city.code,
       listingsData ? listingsData.updatedAt : 'loading',
+      phStamp,
       uiState.coastalSort,
       showAllState.coastal ? 'all' : '24',
       st.currency || 'JPY',
@@ -663,6 +692,7 @@
                   `<div class="ll-price tabular-nums">${esc(F.money(it.priceMan))}</div>` +
                   `<div class="ll-rate tabular-nums">${esc(F.ptsubo(it.ptsubo))}</div>` +
                 `</div>` +
+                priceDropChipHtml(it.url) +
                 `<div class="ll-title">${esc(it.title)}</div>` +
                 `<div class="ll-meta">` +
                   `<span class="ll-chip tabular-nums">${esc(it.areaSqm)} m² (${esc(it.areaTsubo)} tsubo)</span>` +
@@ -737,6 +767,11 @@
   function boot() {
     injectStyles();
     loadListings().then(() => mountActiveTab());
+    setTimeout(() => {
+      if (KWI.priceHistory && KWI.priceHistory.onReady) {
+        KWI.priceHistory.onReady(() => mountActiveTab());
+      }
+    }, 50);
 
     if (KWI.subscribe) {
       KWI.subscribe((_st, keys) => {

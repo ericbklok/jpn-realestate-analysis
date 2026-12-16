@@ -1014,6 +1014,15 @@
             ` : ''}
           </div>
           <div style="font-size:0.78rem;line-height:1.48;color:var(--text-primary,#0F172A);">${esc(v.verdict)}</div>
+          ${(() => {
+            const ph = KWI.priceHistory && KWI.priceHistory.get ? KWI.priceHistory.get(item.url) : null;
+            if (!ph || !ph.h || !ph.h.length) return '';
+            const tl = KWI.priceHistory.formatTimeline(ph.h);
+            return `<div style="margin-top:0.45rem;font-size:0.74rem;padding:0.35rem 0.55rem;border-radius:7px;background:var(--bg-elevated,#FFFFFF);border:1px solid var(--border,rgba(15,23,42,0.08));" data-testid="house-modal-price-history">` +
+              `<strong>Price History:</strong> ${esc(tl)}` +
+              (ph.isDrop ? ` <span style="color:#15803D;font-weight:700;">(📉 -${fmtMoneyMan(Math.abs(ph.diff))} / ${ph.pct}%)</span>` : '') +
+            `</div>`;
+          })()}
         </div>
         <div class="hw-modal-ftr">
           <div style="font-size:0.78rem;color:var(--text-secondary,#64748B);">
@@ -1149,6 +1158,20 @@
             <span class="hw-price">${fmtMoneyMan(h.priceMan)}</span>
             <span class="hw-unit-px">${esc(unitPx)}</span>
           </div>
+          ${(() => {
+            const ph = KWI.priceHistory && KWI.priceHistory.get ? KWI.priceHistory.get(h.url) : null;
+            if (!ph) return '';
+            if (ph.isDrop) {
+              return `<div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;font-size:0.72rem;" data-testid="house-price-drop">` +
+                `<span style="text-decoration:line-through;color:var(--text-secondary,#64748B);">${fmtMoneyMan(ph.p0)}</span>` +
+                `<span style="font-weight:700;padding:0.1rem 0.45rem;border-radius:999px;background:rgba(21,128,61,0.14);color:#15803D;">📉 -${fmtMoneyMan(Math.abs(ph.diff))} (${ph.pct}%)</span>` +
+              `</div>`;
+            }
+            if (ph.isNewToday) {
+              return `<div style="font-size:0.69rem;"><span style="font-weight:700;padding:0.08rem 0.45rem;border-radius:999px;background:rgba(37,99,235,0.13);color:#1D4ED8;">✨ New Today</span></div>`;
+            }
+            return '';
+          })()}
           <div class="hw-val-strip" data-testid="house-val-strip">
             <div class="hw-val-strip-row">
               <span style="color:var(--text-secondary,#64748B);">Est. Fair Value</span>

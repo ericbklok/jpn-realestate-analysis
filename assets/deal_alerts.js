@@ -35,14 +35,57 @@
   ];
 
   let allScoredListings = [];
+  let priceHistoryData = null;
+  const priceHistoryListeners = [];
   let savedAlerts = [];
-  let activeDrawerTab = 'value'; // value | saved | create
+  let activeDrawerTab = 'drops'; // drops | value | saved | create
+  let phMode = 'drops'; // drops | new | hikes
+  let phKind = 'all';   // all | tower | house | coastal
+  let phLimit = 30;
   let toastShown = false;
 
   function esc(s) {
     return (KWI.fmt && KWI.fmt.esc)
       ? KWI.fmt.esc(s)
       : String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function fmtShortDate(ymd) {
+    if (!ymd || ymd.length < 10) return ymd || '';
+    const d = new Date(ymd + 'T00:00:00Z');
+    return isNaN(d) ? ymd : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  }
+
+  function getHistoryEntry(url) {
+    if (!priceHistoryData || !priceHistoryData.items || !url) return null;
+    return priceHistoryData.items[url] || null;
+  }
+
+  function getPriceDropInfo(url) {
+    const ent = getHistoryEntry(url);
+    if (!ent) return null;
+    const p0 = Number(ent.p0 || 0);
+    const pc = Number(ent.pc || 0);
+    const diff = p0 > 0 ? Math.round((pc - p0) * 10) / 10 : 0;
+    const pct = p0 > 0 ? Math.round((diff / p0) * 1000) / 10 : 0;
+    const latestDate = (priceHistoryData && priceHistoryData.latestDate) || '';
+    const daysTracked = (priceHistoryData && priceHistoryData.daysTracked) || 1;
+    const isNewToday = daysTracked > 1 && ent.fs === latestDate;
+    return {
+      ...ent,
+      diff,
+      pct,
+      isDrop: p0 > 0 && pc < p0 - 0.1,
+      isHike: p0 > 0 && pc > p0 + 0.1,
+      isNewToday,
+      daysTracked,
+    };
+  }
+
+  function formatHistoryTimeline(hArr) {
+    if (!Array.isArray(hArr) || !hArr.length) return '';
+    const F = KWI.fmt;
+    return hArr.map(([dt, pr]) => `${fmtShortDate(dt)}: ${F ? F.money(pr) : '¥' + (pr / 100).toFixed(1) + 'M'}`).join(' → ');
   }
 
   function loadSavedAlerts() {
@@ -121,6 +164,14 @@
       .da-name { font-size: 0.82rem; font-weight: 700; color: var(--kwi-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .da-sub { font-size: 0.72rem; color: var(--kwi-ink-muted); }
       .da-disc { font-size: 0.7rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 999px; background: rgba(21, 115, 85, 0.14); color: var(--kwi-alpha, #157355); }
+      .da-drop-badge { font-size: 0.7rem; font-weight: 700; padding: 0.14rem 0.48rem; border-radius: 999px; background: rgba(21, 128, 61, 0.16); color: #15803D; border: 1px solid rgba(21, 128, 61, 0.32); white-space: nowrap; }
+      .da-hike-badge { font-size: 0.7rem; font-weight: 700; padding: 0.14rem 0.48rem; border-radius: 999px; background: rgba(185, 28, 28, 0.14); color: #B91C1C; border: 1px solid rgba(185, 28, 28, 0.3); white-space: nowrap; }
+      .da-new-badge { font-size: 0.68rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 999px; background: rgba(37, 99, 235, 0.14); color: #1D4ED8; border: 1px solid rgba(37, 99, 235, 0.28); white-space: nowrap; }
+      [data-theme="dark"] .da-drop-badge { background: rgba(34, 197, 94, 0.2); color: #4ADE80; }
+      [data-theme="dark"] .da-hike-badge { background: rgba(248, 113, 113, 0.2); color: #FCA5A5; }
+      [data-theme="dark"] .da-new-badge { background: rgba(96, 165, 250, 0.2); color: #93C5FD; }
+      .da-old-price { font-size: 0.74rem; color: var(--kwi-ink-muted); text-decoration: line-through; margin-right: 0.35rem; }
+      .da-timeline { font-size: 0.69rem; color: var(--kwi-ink-muted); background: var(--kwi-surface); border: 1px solid var(--kwi-border); border-radius: 6px; padding: 0.2rem 0.45rem; }
       .da-filter-card {
         border: 1px solid var(--kwi-border); border-radius: 10px; padding: 0.85rem 0.95rem;
         background: var(--kwi-surface-2, rgba(176,141,87,0.04));
@@ -282,12 +333,28 @@
     if (flt.valueRule === 'great' && !item.isGreatValue) return false;
     if (flt.valueRule === 'fair' && !item.isFairOrBetter) return false;
     if (flt.valueRule === 'disc15' && item.discPct < 15) return false;
+    if (flt.valueRule === 'drop') {
+      const pi = getPriceDropInfo(item.url);
+      if (!pi || !pi.isDrop) return false;
+    }
 
     return true;
   }
 
   function getGreatValueDeals() {
     return allScoredListings.filter(x => x.isGreatValue);
+  }
+
+  function getPriceDrops() {
+    return (priceHistoryData && Array.isArray(priceHistoryData.drops)) ? priceHistoryData.drops : [];
+  }
+
+  function getPriceHikes() {
+    return (priceHistoryData && Array.isArray(priceHistoryData.hikes)) ? priceHistoryData.hikes : [];
+  }
+
+  function getNewTodayListings() {
+    return (priceHistoryData && Array.isArray(priceHistoryData.newListings)) ? priceHistoryData.newListings : [];
   }
 
   function getAllSavedMatches() {
@@ -307,13 +374,14 @@
   function updateBellBadge() {
     const btn = document.getElementById('kwi-alerts-btn');
     if (!btn) return;
+    const dropCount = getPriceDrops().length;
     const gvCount = getGreatValueDeals().length;
     const savedMatches = getAllSavedMatches().length;
-    const totalBadge = savedMatches > 0 ? savedMatches : gvCount;
+    const totalBadge = dropCount > 0 ? dropCount : (savedMatches > 0 ? savedMatches : gvCount);
     const badgeEl = btn.querySelector('.da-bell-cnt');
     if (badgeEl) {
       badgeEl.textContent = String(totalBadge);
-      badgeEl.classList.toggle('is-gold', savedMatches === 0);
+      badgeEl.classList.toggle('is-gold', dropCount === 0 && savedMatches === 0);
     }
   }
 
@@ -328,9 +396,9 @@
     btn.type = 'button';
     btn.className = 'kwi-btn kwi-btn-compact da-bell-btn';
     btn.setAttribute('data-testid', 'alerts-bell-btn');
-    btn.setAttribute('aria-label', 'Open Deal Alerts and Saved Searches');
+    btn.setAttribute('aria-label', 'Open Price Drop Alerts and Saved Searches');
     btn.innerHTML = `<span>🔔 Alerts</span><span class="da-bell-cnt">0</span>`;
-    btn.addEventListener('click', () => openDrawer('value'));
+    btn.addEventListener('click', () => openDrawer(getPriceDrops().length > 0 ? 'drops' : 'value'));
     if (wlBtn && wlBtn.parentNode === toolbar) {
       toolbar.insertBefore(btn, wlBtn.nextSibling);
     } else {
@@ -339,11 +407,42 @@
     updateBellBadge();
   }
 
+  function resolveHistoryLabel(item) {
+    if (item.k === 'tower') {
+      const tw = KWI.data && KWI.data.getTower ? KWI.data.getTower(item.e) : null;
+      return {
+        name: (tw && tw.name) || item.n || item.e,
+        districtId: (tw && tw.area) || 'toyosu',
+        kindLabel: 'High-Rise Tower',
+        fallbackImg: (tw && KWI.media && KWI.media.getTowerPhoto) ? KWI.media.getTowerPhoto(tw) : 'assets/images/hero_tokyo_bay_dusk.jpg',
+        totalFloors: item.tf || (tw && tw.floors) || 0,
+      };
+    }
+    if (item.k === 'coastal') {
+      const city = KWI.data && KWI.data.getCoastalCity ? KWI.data.getCoastalCity(item.e) : null;
+      return {
+        name: (city && `${city.name} (${city.region})`) || item.n || item.e,
+        districtId: '',
+        kindLabel: 'Coastal Land',
+        fallbackImg: (city && KWI.media && KWI.media.getCityPhoto) ? KWI.media.getCityPhoto(city) : 'assets/images/coastal_shonan_fuji.jpg',
+        totalFloors: 0,
+      };
+    }
+    return {
+      name: item.n || item.e || 'Waterfront / Designer House',
+      districtId: item.e || 'shonan',
+      kindLabel: 'Waterfront / Designer House',
+      fallbackImg: 'assets/images/coastal_shonan_fuji.jpg',
+      totalFloors: 0,
+    };
+  }
+
   function maybeShowToast(force) {
     if (toastShown && !force) return;
+    const drops = getPriceDrops();
     const gv = getGreatValueDeals();
     const sm = getAllSavedMatches();
-    if (!gv.length && !sm.length) return;
+    if (!drops.length && !gv.length && !sm.length) return;
     // Wait until personal gate is unlocked so toast doesn't appear behind the lock screen
     if (KWI.gate && !KWI.gate.isUnlocked()) {
       setTimeout(() => maybeShowToast(force), 900);
@@ -354,23 +453,33 @@
     const existing = document.getElementById('kwi-alerts-toast');
     if (existing) existing.remove();
 
-    const topDeal = (sm[0] && sm[0].item) || gv[0];
     const F = KWI.fmt;
+    const topDrop = drops[0] || null;
+    const topDropMeta = topDrop ? resolveHistoryLabel(topDrop) : null;
+    const topDeal = (sm[0] && sm[0].item) || gv[0];
+    const daysTracked = (priceHistoryData && priceHistoryData.daysTracked) || 1;
+
     const toast = document.createElement('div');
     toast.id = 'kwi-alerts-toast';
     toast.setAttribute('data-testid', 'alerts-toast');
     toast.setAttribute('role', 'status');
     toast.innerHTML =
       `<div class="flex items-start justify-between gap-2">` +
-        `<div style="font-size:0.7rem;letter-spacing:0.14em;text-transform:uppercase;color:#E5C892;font-weight:700;">🔔 Deal Alert Radar</div>` +
+        `<div style="font-size:0.7rem;letter-spacing:0.14em;text-transform:uppercase;color:#E5C892;font-weight:700;">🔔 Price &amp; Deal Alert Radar</div>` +
         `<button type="button" data-toast-close="1" style="background:none;border:none;color:rgba(255,255,255,0.65);cursor:pointer;font-size:0.85rem;padding:0;">✕</button>` +
       `</div>` +
       `<div style="font-size:0.84rem;line-height:1.4;">` +
-        `<strong>${sm.length} saved-search match${sm.length === 1 ? '' : 'es'}</strong> &amp; <strong>${gv.length} Great-Value deals</strong> below MLIT P25.` +
+        (drops.length
+          ? `<strong>📉 ${drops.length} price drop${drops.length === 1 ? '' : 's'}</strong> tracked (${daysTracked}d history) &amp; <strong>${gv.length} Great-Value deals</strong>.`
+          : `<strong>${sm.length} saved-search match${sm.length === 1 ? '' : 'es'}</strong> &amp; <strong>${gv.length} Great-Value deals</strong> below MLIT P25.`) +
       `</div>` +
-      (topDeal ? `<div style="font-size:0.75rem;color:rgba(250,246,238,0.75);">Top pick: <strong>${esc(topDeal.entityName)}</strong> · ${esc(F.money(topDeal.priceMan))} (${topDeal.discPct > 0 ? '-' + topDeal.discPct + '% vs MLIT' : 'Great Value'})</div>` : '') +
+      (topDrop
+        ? `<div style="font-size:0.75rem;color:rgba(250,246,238,0.82);">Biggest cut: <strong>${esc(topDropMeta.name)}</strong> · <span style="text-decoration:line-through;opacity:0.65;">${esc(F.money(topDrop.p0))}</span> → <strong>${esc(F.money(topDrop.pc))}</strong> (${topDrop.pct}%)</div>`
+        : (topDeal ? `<div style="font-size:0.75rem;color:rgba(250,246,238,0.75);">Top pick: <strong>${esc(topDeal.entityName)}</strong> · ${esc(F.money(topDeal.priceMan))} (${topDeal.discPct > 0 ? '-' + topDeal.discPct + '% vs MLIT' : 'Great Value'})</div>` : '')) +
       `<div class="flex gap-2 mt-1">` +
-        `<button type="button" class="kwi-btn kwi-btn-compact" data-toast-open="saved" style="background:#C7A264;color:#0B1522;border-color:#D2B078;font-weight:700;">View Matches →</button>` +
+        (drops.length
+          ? `<button type="button" class="kwi-btn kwi-btn-compact" data-toast-open="drops" style="background:#C7A264;color:#0B1522;border-color:#D2B078;font-weight:700;">📉 View Price Drops →</button>`
+          : `<button type="button" class="kwi-btn kwi-btn-compact" data-toast-open="saved" style="background:#C7A264;color:#0B1522;border-color:#D2B078;font-weight:700;">View Matches →</button>`) +
         `<button type="button" class="kwi-btn kwi-btn-compact" data-toast-open="create" style="background:rgba(255,255,255,0.08);color:#FAF6EE;border-color:rgba(210,176,120,0.4);">+ Create Alert</button>` +
       `</div>`;
     document.body.appendChild(toast);
@@ -386,13 +495,15 @@
 
     // Optional native browser notification if user opted in
     try {
-      if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && topDeal) {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && (topDrop || topDeal)) {
         const lastSeen = localStorage.getItem(NOTIF_SEEN_KEY) || '';
-        const curStamp = String(allScoredListings.length) + ':' + topDeal.url;
+        const curStamp = String(drops.length) + ':' + ((topDrop && topDrop.url) || (topDeal && topDeal.url) || '');
         if (force || lastSeen !== curStamp) {
           localStorage.setItem(NOTIF_SEEN_KEY, curStamp);
-          new Notification('Kanto Waterfront Deal Alert', {
-            body: `${sm.length} saved-search matches & ${gv.length} Great-Value deals. Top: ${topDeal.entityName} (${F.money(topDeal.priceMan)})`,
+          new Notification('Kanto Waterfront Price Alert', {
+            body: topDrop
+              ? `${drops.length} price drops detected! Biggest cut: ${topDropMeta.name} (${F.money(topDrop.p0)} → ${F.money(topDrop.pc)}, ${topDrop.pct}%)`
+              : `${sm.length} saved-search matches & ${gv.length} Great-Value deals. Top: ${topDeal.entityName} (${F.money(topDeal.priceMan)})`,
           });
         }
       }
@@ -440,20 +551,121 @@
     document.body.style.overflow = '';
   }
 
+  function renderHistoryCardHtml(it, mode) {
+    const F = KWI.fmt;
+    const meta = resolveHistoryLabel(it);
+    const flStr = it.k === 'tower' && (it.fl || meta.totalFloors)
+      ? ` · Floor ${it.fl || '—'}${meta.totalFloors ? ' / ' + meta.totalFloors + 'F' : ''}`
+      : '';
+    const specParts = [];
+    if (it.l) specParts.push(it.l);
+    if (it.a) specParts.push(`${it.a} m²`);
+    const specStr = specParts.join(' · ') + flStr;
+
+    let badgeHtml = '';
+    if (mode === 'drops') {
+      const cutMoney = F.money(Math.abs(it.diff));
+      badgeHtml = `<span class="da-drop-badge" data-testid="da-price-drop-badge">📉 -${esc(cutMoney)} (${it.pct}%)</span>`;
+    } else if (mode === 'hikes') {
+      const hikeMoney = F.money(Math.abs(it.diff));
+      badgeHtml = `<span class="da-hike-badge">📈 +${esc(hikeMoney)} (+${it.pct}%)</span>`;
+    } else {
+      badgeHtml = `<span class="da-new-badge">✨ New ${esc(fmtShortDate(it.fs))}</span>`;
+    }
+
+    const timeline = Array.isArray(it.h) && it.h.length >= 2 ? formatHistoryTimeline(it.h) : '';
+    const navAttr = `${it.k}:${esc(it.e)}:${esc(meta.districtId)}`;
+
+    return (
+      `<article class="da-item" data-testid="da-history-item">` +
+        `<img class="da-thumb" src="${esc(it.img || meta.fallbackImg)}" alt="${esc(meta.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(meta.fallbackImg)}';" />` +
+        `<div class="da-info">` +
+          `<div class="da-row">` +
+            `<span class="da-name">${esc(meta.name)}</span>` +
+            badgeHtml +
+          `</div>` +
+          `<div class="da-row tabular-nums">` +
+            `<div>` +
+              (mode !== 'new' && it.p0 ? `<span class="da-old-price">${esc(F.money(it.p0))}</span>` : '') +
+              `<strong style="font-size:0.95rem;">${esc(F.money(it.pc))}</strong>` +
+            `</div>` +
+            `<span class="da-sub">${esc(meta.kindLabel)}</span>` +
+          `</div>` +
+          `<div class="da-sub">${esc(specStr || it.t || '')}</div>` +
+          (timeline ? `<div class="da-timeline tabular-nums">History: ${esc(timeline)}</div>` : '') +
+          `<div class="da-row mt-1">` +
+            `<button type="button" class="kwi-btn kwi-btn-compact" data-da-nav="${navAttr}">Inspect Asset →</button>` +
+            `<a class="kwi-btn kwi-btn-compact kwi-btn-primary" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">Official Listing ↗</a>` +
+          `</div>` +
+        `</div>` +
+      `</article>`
+    );
+  }
+
   function renderDrawerBody(drawer) {
     const body = drawer.querySelector('.da-body');
     if (!body) return;
 
+    const allDrops = getPriceDrops();
+    const allNew = getNewTodayListings();
+    const allHikes = getPriceHikes();
     const allGv = getGreatValueDeals();
     const gvCnt = allGv.length;
     const smCnt = getAllSavedMatches().length;
     drawer.querySelectorAll('[data-da-tab]').forEach(t => {
       t.classList.toggle('is-active', t.dataset.daTab === activeDrawerTab);
+      if (t.dataset.daTab === 'drops') t.textContent = `📉 Price Drops (${allDrops.length})`;
       if (t.dataset.daTab === 'value') t.textContent = `Great Value (${gvCnt})`;
       if (t.dataset.daTab === 'saved') t.textContent = `My Saved Alerts (${smCnt})`;
     });
 
-    if (activeDrawerTab === 'value') {
+    if (activeDrawerTab === 'drops') {
+      const stats = (priceHistoryData && priceHistoryData.stats) || {};
+      const dates = (priceHistoryData && priceHistoryData.dates) || [];
+      const rangeStr = dates.length >= 2 ? `${fmtShortDate(dates[0])} – ${fmtShortDate(dates[dates.length - 1])}` : (dates[0] || 'Daily');
+      const pool = phMode === 'drops' ? allDrops : (phMode === 'hikes' ? allHikes : allNew);
+      const filtered = phKind === 'all' ? pool : pool.filter(x => x.k === phKind);
+      const shown = filtered.slice(0, phLimit);
+      const remaining = filtered.length - shown.length;
+
+      body.innerHTML =
+        `<div class="da-filter-card flex flex-col gap-2" data-testid="da-price-history-summary">` +
+          `<div class="text-xs" style="color:var(--kwi-ink-muted);">` +
+            `Tracking <strong>${(stats.activeCount || 0).toLocaleString()}</strong> active listings across <strong>${dates.length || 1} day${dates.length === 1 ? '' : 's'}</strong> (${esc(rangeStr)}) · ` +
+            `<strong>${allDrops.length}</strong> drops · <strong>${allNew.length}</strong> new today · <strong>${stats.removedToday || 0}</strong> delisted.` +
+          `</div>` +
+          `<div class="flex flex-wrap gap-1.5">` +
+            `<button type="button" class="kwi-pill${phMode === 'drops' ? ' is-active' : ''}" data-ph-mode="drops" data-testid="ph-mode-drops">📉 Price Drops (${allDrops.length})</button>` +
+            `<button type="button" class="kwi-pill${phMode === 'new' ? ' is-active' : ''}" data-ph-mode="new" data-testid="ph-mode-new">✨ New Today (${allNew.length})</button>` +
+            `<button type="button" class="kwi-pill${phMode === 'hikes' ? ' is-active' : ''}" data-ph-mode="hikes" data-testid="ph-mode-hikes">📈 Hikes (${allHikes.length})</button>` +
+          `</div>` +
+          `<div class="flex flex-wrap gap-1.5">` +
+            [['all', 'All Assets'], ['tower', 'High-Rise Towers'], ['house', 'Waterfront / Designer Houses'], ['coastal', 'Coastal Land']].map(p =>
+              `<button type="button" class="kwi-pill${phKind === p[0] ? ' is-active' : ''}" data-ph-kind="${p[0]}">${p[1]}</button>`
+            ).join('') +
+          `</div>` +
+        `</div>` +
+        (shown.length
+          ? shown.map(x => renderHistoryCardHtml(x, phMode)).join('') +
+            (remaining > 0
+              ? `<div class="flex justify-center gap-2 pt-1 pb-3" style="flex-shrink:0;">` +
+                  `<button type="button" class="kwi-btn kwi-btn-compact" id="da-ph-more">Load More (+30)</button>` +
+                  `<button type="button" class="kwi-btn kwi-btn-compact kwi-btn-primary" id="da-ph-all">Show All ${filtered.length} ↓</button>` +
+                `</div>`
+              : '')
+          : `<div class="text-xs p-4 text-center" style="color:var(--kwi-ink-muted);">No ${phMode === 'drops' ? 'price drops' : phMode === 'hikes' ? 'price hikes' : 'new listings'} recorded in this asset class yet. Daily 06:00 JST snapshots build this automatically.</div>`);
+
+      body.querySelectorAll('[data-ph-mode]').forEach(b => {
+        b.addEventListener('click', () => { phMode = b.dataset.phMode; phLimit = 30; renderDrawerBody(drawer); });
+      });
+      body.querySelectorAll('[data-ph-kind]').forEach(b => {
+        b.addEventListener('click', () => { phKind = b.dataset.phKind; phLimit = 30; renderDrawerBody(drawer); });
+      });
+      const mBtn = body.querySelector('#da-ph-more');
+      if (mBtn) mBtn.addEventListener('click', () => { phLimit += 30; renderDrawerBody(drawer); });
+      const aBtn = body.querySelector('#da-ph-all');
+      if (aBtn) aBtn.addEventListener('click', () => { phLimit = filtered.length; renderDrawerBody(drawer); });
+    } else if (activeDrawerTab === 'value') {
       const deals = gvRegion === 'all' ? allGv : allGv.filter(d => d.regionKey === gvRegion);
       const shown = deals.slice(0, gvLimit);
       const remaining = deals.length - shown.length;
@@ -595,6 +807,7 @@
             `<label class="block text-xs font-semibold mb-1" for="da-f-value">Value / Deal Quality Rule</label>` +
             `<select id="da-f-value" class="kwi-select w-full">` +
               `<option value="great" selected>Great Value Only (Below MLIT P25 / ≥10% Discount)</option>` +
+              `<option value="drop">📉 Price Drops Only (Cut Since First Tracked)</option>` +
               `<option value="disc15">Deep Discount Only (≥15% Below MLIT Median)</option>` +
               `<option value="fair">Fair Market or Better (≤ MLIT Median)</option>` +
               `<option value="any">Any Asking Price</option>` +
@@ -641,6 +854,8 @@
         closeDrawer();
         if (kind === 'tower') {
           KWI.navigate('wangan', { selectedTowerId: eid, selectedWanganDistrict: did || 'toyosu' });
+        } else if (kind === 'house') {
+          KWI.navigate('houses');
         } else {
           KWI.navigate('coastal', { selectedCoastalCity: eid, selectedCoastalDistrict: '' });
         }
@@ -652,6 +867,7 @@
     if (initialTab) activeDrawerTab = initialTab;
     closeDrawer();
 
+    const dropCount = getPriceDrops().length;
     const gvCount = getGreatValueDeals().length;
     const smCount = getAllSavedMatches().length;
 
@@ -662,12 +878,13 @@
       `<aside class="da-drawer" role="dialog" aria-modal="true" aria-label="Property Deal Alerts" data-testid="alerts-drawer">` +
         `<div class="da-head">` +
           `<div>` +
-            `<div class="kwi-eyebrow">Private Office Deal Radar</div>` +
-            `<h3 class="kwi-card-title" style="margin:0;">Property Alerts &amp; Value Notifications</h3>` +
+            `<div class="kwi-eyebrow">Private Office Price &amp; Deal Radar</div>` +
+            `<h3 class="kwi-card-title" style="margin:0;">Price Alerts &amp; Value Notifications</h3>` +
           `</div>` +
           `<button type="button" class="kwi-btn kwi-btn-compact" data-da-close="1">✕</button>` +
         `</div>` +
         `<div class="da-tabs">` +
+          `<button type="button" class="kwi-pill" data-da-tab="drops" data-testid="da-tab-drops">📉 Price Drops (${dropCount})</button>` +
           `<button type="button" class="kwi-pill" data-da-tab="value">Great Value (${gvCount})</button>` +
           `<button type="button" class="kwi-pill" data-da-tab="saved">My Saved Alerts (${smCount})</button>` +
           `<button type="button" class="kwi-pill" data-da-tab="create" data-testid="da-tab-create">+ Create Alert</button>` +
@@ -689,10 +906,19 @@
 
   async function syncFromLiveListings(showNewToast) {
     try {
-      const res = await fetch('data/live_listings.json?t=' + Date.now(), { cache: 'no-store' });
-      if (!res.ok) return;
-      const data = await res.json();
-      allScoredListings = scoreAllListings(data);
+      const ts = Date.now();
+      const [liveRes, histRes] = await Promise.all([
+        fetch('data/live_listings.json?t=' + ts, { cache: 'no-store' }),
+        fetch('data/price_history.json?t=' + ts, { cache: 'no-store' }).catch(() => null),
+      ]);
+      if (histRes && histRes.ok) {
+        priceHistoryData = await histRes.json();
+        priceHistoryListeners.forEach(fn => { try { fn(priceHistoryData); } catch (_) {} });
+      }
+      if (liveRes && liveRes.ok) {
+        const data = await liveRes.json();
+        allScoredListings = scoreAllListings(data);
+      }
       updateBellBadge();
       maybeShowToast(Boolean(showNewToast));
     } catch (_) {}
@@ -721,10 +947,23 @@
     boot();
   }
 
+  KWI.priceHistory = {
+    get: getPriceDropInfo,
+    getData: () => priceHistoryData,
+    formatTimeline: formatHistoryTimeline,
+    fmtShortDate,
+    onReady: (fn) => {
+      if (typeof fn !== 'function') return;
+      if (priceHistoryData) fn(priceHistoryData);
+      else priceHistoryListeners.push(fn);
+    },
+  };
+
   KWI.dealAlerts = {
     open: openDrawer,
     refresh: () => syncFromLiveListings(true),
     getGreatValueDeals,
     getAllSavedMatches,
+    getPriceDrops,
   };
 })(window.KWI || (window.KWI = {}));
