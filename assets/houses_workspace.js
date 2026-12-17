@@ -279,7 +279,7 @@
         margin-bottom: 0.3rem;
       }
       .hw-title {
-        font-family: var(--font-serif, 'Cormorant Garamond', Georgia, serif);
+        font-family: var(--kwi-font-serif, 'Cormorant Garamond', Georgia, serif);
         font-size: clamp(1.65rem, 2.8vw, 2.25rem);
         font-weight: 600;
         line-height: 1.12;
@@ -349,7 +349,7 @@
       }
 
       .hw-method-box {
-        background: var(--bg-elevated, #FFFFFF);
+        background: var(--kwi-surface, #FFFFFF);
         border: 1px solid rgba(180, 138, 62, 0.4);
         border-left: 4px solid #B48A3E;
         border-radius: 12px;
@@ -357,7 +357,7 @@
         margin-bottom: 1rem;
         font-size: 0.8rem;
         line-height: 1.55;
-        color: var(--text-primary, #0F172A);
+        color: var(--kwi-ink, #0F172A);
       }
       .hw-method-grid {
         display: grid;
@@ -366,16 +366,16 @@
         margin-top: 0.6rem;
       }
       .hw-method-item {
-        background: var(--bg-surface, #F8FAFC);
-        border: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+        background: var(--kwi-surface-subtle, #F8FAFC);
+        border: 1px solid var(--kwi-border, rgba(15, 23, 42, 0.08));
         border-radius: 8px;
         padding: 0.45rem 0.6rem;
         font-size: 0.74rem;
       }
 
       .hw-toolbar {
-        background: var(--bg-elevated, #FFFFFF);
-        border: 1px solid var(--border, rgba(15, 23, 42, 0.1));
+        background: var(--kwi-surface, #FFFFFF);
+        border: 1px solid var(--kwi-border, rgba(15, 23, 42, 0.1));
         border-radius: 14px;
         padding: 1rem 1.15rem;
         margin-bottom: 1.1rem;
@@ -391,9 +391,9 @@
       }
       .hw-cat-pill {
         appearance: none;
-        border: 1px solid var(--border, rgba(15, 23, 42, 0.14));
-        background: var(--bg-surface, #F8FAFC);
-        color: var(--text-secondary, #475569);
+        border: 1px solid var(--kwi-border, rgba(15, 23, 42, 0.14));
+        background: var(--kwi-surface-subtle, #F8FAFC);
+        color: var(--kwi-ink-muted, #475569);
         border-radius: 999px;
         padding: 0.42rem 0.85rem;
         font-size: 0.78rem;
@@ -405,8 +405,8 @@
         gap: 0.35rem;
       }
       .hw-cat-pill:hover {
-        border-color: var(--gold, #B48A3E);
-        color: var(--text-primary, #0F172A);
+        border-color: var(--lux-gold, #B48A3E);
+        color: var(--kwi-ink, #0F172A);
       }
       .hw-cat-pill.is-active {
         background: #0F172A;
@@ -431,17 +431,35 @@
       }
       @media (max-width: 1020px) {
         .hw-controls-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        #hw-search { grid-column: 1 / -1; }
       }
       @media (max-width: 560px) {
         .hw-controls-row { grid-template-columns: 1fr; }
+      }
+      .hw-active-chips {
+        display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;
+        padding-top: 0.25rem;
+      }
+      .hw-chip-rm {
+        display: inline-flex; align-items: center; gap: 0.3rem;
+        padding: 0.2rem 0.55rem; border-radius: 999px;
+        border: 1px solid rgba(180, 138, 62, 0.45);
+        background: rgba(180, 138, 62, 0.12);
+        color: var(--kwi-ink, #0F172A);
+        font-size: 0.72rem; font-weight: 600; cursor: pointer;
+      }
+      .hw-chip-clear {
+        padding: 0.2rem 0.55rem; border-radius: 999px; border: none;
+        background: transparent; color: #B91C1C;
+        font-size: 0.72rem; font-weight: 700; cursor: pointer; text-decoration: underline;
       }
       .hw-input, .hw-select {
         width: 100%;
         padding: 0.5rem 0.72rem;
         border-radius: 9px;
-        border: 1px solid var(--border, rgba(15, 23, 42, 0.15));
-        background: var(--bg-surface, #FFFFFF);
-        color: var(--text-primary, #0F172A);
+        border: 1px solid var(--kwi-border, rgba(15, 23, 42, 0.15));
+        background: var(--kwi-surface-subtle, #FFFFFF);
+        color: var(--kwi-ink, #0F172A);
         font-size: 0.79rem;
         font-family: inherit;
       }
@@ -454,13 +472,13 @@
         flex-wrap: wrap;
         margin-bottom: 0.9rem;
         font-size: 0.8rem;
-        color: var(--text-secondary, #64748B);
+        color: var(--kwi-ink-muted, #64748B);
       }
       .hw-info-btn {
         appearance: none;
         border: 1px solid rgba(180, 138, 62, 0.45);
         background: rgba(180, 138, 62, 0.1);
-        color: var(--text-primary, #0F172A);
+        color: var(--kwi-ink, #0F172A);
         border-radius: 999px;
         padding: 0.22rem 0.65rem;
         font-size: 0.73rem;
@@ -482,16 +500,16 @@
         gap: 0.25rem;
         padding: 0.28rem 0.65rem;
         border-radius: 7px;
-        border: 1px solid var(--border, rgba(15, 23, 42, 0.14));
-        background: var(--bg-elevated, #FFFFFF);
-        color: var(--text-primary, #0F172A);
+        border: 1px solid var(--kwi-border, rgba(15, 23, 42, 0.14));
+        background: var(--kwi-surface, #FFFFFF);
+        color: var(--kwi-ink, #0F172A);
         font-size: 0.73rem;
         font-weight: 600;
         text-decoration: none;
         transition: border-color 0.15s ease;
       }
       .hw-portal-chip:hover {
-        border-color: var(--gold, #B48A3E);
+        border-color: var(--lux-gold, #B48A3E);
       }
 
       .hw-grid {
@@ -507,8 +525,8 @@
       }
 
       .hw-card {
-        background: var(--bg-elevated, #FFFFFF);
-        border: 1px solid var(--border, rgba(15, 23, 42, 0.1));
+        background: var(--kwi-surface, #FFFFFF);
+        border: 1px solid var(--kwi-border, rgba(15, 23, 42, 0.1));
         border-radius: 14px;
         overflow: hidden;
         display: flex;
@@ -562,9 +580,11 @@
         justify-content: center;
         cursor: pointer;
         z-index: 3;
-        opacity: 0.88;
-        transition: background 0.15s ease, opacity 0.15s ease;
+        opacity: 0;
+        transition: background 0.15s ease, opacity 0.16s ease;
       }
+      .hw-card:hover .hw-nav-btn, .hw-modal-stage .hw-nav-btn { opacity: 0.9; }
+      @media (hover: none) { .hw-nav-btn { opacity: 0.85; } }
       .hw-nav-btn:hover { background: #C5A059; color: #0B1220; opacity: 1; border-color: transparent; }
       .hw-nav-prev { left: 8px; }
       .hw-nav-next { right: 8px; }
@@ -658,8 +678,8 @@
       [data-theme="dark"] .hw-val-over   { background: rgba(248, 113, 113, 0.2); color: #FCA5A5; }
 
       .hw-val-strip {
-        background: var(--bg-surface, #F8FAFC);
-        border: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+        background: var(--kwi-surface-subtle, #F8FAFC);
+        border: 1px solid var(--kwi-border, rgba(15, 23, 42, 0.08));
         border-radius: 9px;
         padding: 0.45rem 0.62rem;
         font-size: 0.73rem;
@@ -675,7 +695,7 @@
       }
       .hw-val-floor {
         font-size: 0.7rem;
-        color: var(--text-secondary, #64748B);
+        color: var(--kwi-ink-muted, #64748B);
       }
       .hw-val-floor.is-steal {
         color: #15803D;
@@ -699,13 +719,13 @@
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.06em;
-        color: var(--gold, #9A7328);
+        color: var(--lux-gold, #9A7328);
       }
       .hw-card-title {
         font-size: 0.91rem;
         font-weight: 700;
         line-height: 1.38;
-        color: var(--text-primary, #0F172A);
+        color: var(--kwi-ink, #0F172A);
         margin: 0;
         display: -webkit-box;
         -webkit-line-clamp: 2;
@@ -719,17 +739,17 @@
         gap: 0.5rem;
         flex-wrap: wrap;
         padding-bottom: 0.4rem;
-        border-bottom: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+        border-bottom: 1px solid var(--kwi-border, rgba(15, 23, 42, 0.08));
       }
       .hw-price {
         font-size: 1.24rem;
         font-weight: 800;
-        color: var(--text-primary, #0F172A);
+        color: var(--kwi-ink, #0F172A);
         font-variant-numeric: tabular-nums;
       }
       .hw-unit-px {
         font-size: 0.72rem;
-        color: var(--text-secondary, #64748B);
+        color: var(--kwi-ink-muted, #64748B);
         font-variant-numeric: tabular-nums;
       }
       .hw-specs {
@@ -743,12 +763,12 @@
         justify-content: space-between;
         gap: 0.35rem;
       }
-      .hw-spec-k { color: var(--text-secondary, #64748B); }
-      .hw-spec-v { font-weight: 600; color: var(--text-primary, #0F172A); text-align: right; }
+      .hw-spec-k { color: var(--kwi-ink-muted, #64748B); }
+      .hw-spec-v { font-weight: 600; color: var(--kwi-ink, #0F172A); text-align: right; }
 
       .hw-loc {
         font-size: 0.73rem;
-        color: var(--text-secondary, #64748B);
+        color: var(--kwi-ink-muted, #64748B);
         line-height: 1.4;
         margin-top: auto;
         padding-top: 0.3rem;
@@ -782,9 +802,9 @@
       .hw-btn-sec {
         padding: 0.48rem 0.7rem;
         border-radius: 8px;
-        border: 1px solid var(--border, rgba(15, 23, 42, 0.16));
-        background: var(--bg-surface, #F8FAFC);
-        color: var(--text-primary, #0F172A);
+        border: 1px solid var(--kwi-border, rgba(15, 23, 42, 0.16));
+        background: var(--kwi-surface-subtle, #F8FAFC);
+        color: var(--kwi-ink, #0F172A);
         font-size: 0.75rem;
         font-weight: 600;
         cursor: pointer;
@@ -796,22 +816,22 @@
       .hw-more-btn {
         padding: 0.65rem 1.45rem;
         border-radius: 999px;
-        border: 1px solid var(--border, rgba(15, 23, 42, 0.18));
-        background: var(--bg-elevated, #FFFFFF);
-        color: var(--text-primary, #0F172A);
+        border: 1px solid var(--kwi-border, rgba(15, 23, 42, 0.18));
+        background: var(--kwi-surface, #FFFFFF);
+        color: var(--kwi-ink, #0F172A);
         font-size: 0.84rem;
         font-weight: 700;
         cursor: pointer;
       }
       .hw-more-btn:hover {
-        border-color: var(--gold, #B48A3E);
+        border-color: var(--lux-gold, #B48A3E);
       }
 
       /* Lightbox Modal */
       .hw-modal-backdrop {
         position: fixed;
         inset: 0;
-        z-index: 9990;
+        z-index: 99992;
         background: rgba(8, 15, 28, 0.8);
         backdrop-filter: blur(6px);
         display: flex;
@@ -820,8 +840,8 @@
         padding: 1rem;
       }
       .hw-modal {
-        background: var(--bg-elevated, #FFFFFF);
-        color: var(--text-primary, #0F172A);
+        background: var(--kwi-surface, #FFFFFF);
+        color: var(--kwi-ink, #0F172A);
         width: min(880px, 100%);
         max-height: 92vh;
         border-radius: 16px;
@@ -832,7 +852,7 @@
       }
       .hw-modal-hdr {
         padding: 0.9rem 1.15rem;
-        border-bottom: 1px solid var(--border, rgba(15, 23, 42, 0.1));
+        border-bottom: 1px solid var(--kwi-border, rgba(15, 23, 42, 0.1));
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -862,8 +882,8 @@
         gap: 0.5rem;
         padding: 0.65rem 1.15rem;
         overflow-x: auto;
-        border-top: 1px solid var(--border, rgba(15, 23, 42, 0.08));
-        background: var(--bg-surface, #F8FAFC);
+        border-top: 1px solid var(--kwi-border, rgba(15, 23, 42, 0.08));
+        background: var(--kwi-surface-subtle, #F8FAFC);
       }
       .hw-thumb {
         width: 78px;
@@ -880,8 +900,8 @@
       .hw-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
       .hw-modal-val {
         padding: 0.85rem 1.15rem;
-        border-top: 1px solid var(--border, rgba(15, 23, 42, 0.08));
-        background: var(--bg-surface, #F8FAFC);
+        border-top: 1px solid var(--kwi-border, rgba(15, 23, 42, 0.08));
+        background: var(--kwi-surface-subtle, #F8FAFC);
       }
       .hw-modal-val-grid {
         display: grid;
@@ -890,14 +910,14 @@
         margin: 0.55rem 0;
       }
       .hw-modal-val-cell {
-        background: var(--bg-elevated, #FFFFFF);
-        border: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+        background: var(--kwi-surface, #FFFFFF);
+        border: 1px solid var(--kwi-border, rgba(15, 23, 42, 0.08));
         border-radius: 9px;
         padding: 0.5rem 0.65rem;
       }
       .hw-modal-ftr {
         padding: 0.85rem 1.15rem;
-        border-top: 1px solid var(--border, rgba(15, 23, 42, 0.1));
+        border-top: 1px solid var(--kwi-border, rgba(15, 23, 42, 0.1));
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -978,7 +998,7 @@
           <img id="hw-modal-main-img" src="${esc(imgs[0].hi)}" alt="${esc(imgs[0].label)}" referrerpolicy="no-referrer" />
           ${imgs.length > 1 ? `<button type="button" class="hw-nav-btn hw-nav-next" data-hw-mnext="1" aria-label="Next image">›</button>` : ''}
         </div>
-        <div style="text-align:center;font-size:0.76rem;font-weight:600;padding:0.35rem 1rem;color:var(--text-secondary,#64748B);" id="hw-modal-caption">${esc(imgs[0].label)}${imgs.length > 1 ? ` · 1 / ${imgs.length} (Swipe or ‹ ›)` : ''}</div>
+        <div style="text-align:center;font-size:0.76rem;font-weight:600;padding:0.35rem 1rem;color:var(--kwi-ink-muted,#64748B);" id="hw-modal-caption">${esc(imgs[0].label)}${imgs.length > 1 ? ` · 1 / ${imgs.length} (Swipe or ‹ ›)` : ''}</div>
         ${imgs.length > 1 ? `
           <div class="hw-modal-thumbs">
             ${imgs.map((im, i) => `
@@ -991,50 +1011,54 @@
         <div class="hw-modal-val" data-testid="house-modal-valuation">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
             <span style="font-size:0.74rem;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;color:#9A7328;">Private Office Valuation Analysis</span>
-            <span style="font-size:0.73rem;color:var(--text-secondary,#64748B);">Benchmark: ${esc(v.cohortLabel)}</span>
+            <span style="font-size:0.73rem;color:var(--kwi-ink-muted,#64748B);">Benchmark: ${esc(v.cohortLabel)}</span>
           </div>
           <div class="hw-modal-val-grid">
             <div class="hw-modal-val-cell">
-              <div style="font-size:0.68rem;color:var(--text-secondary,#64748B);text-transform:uppercase;">Asking Price</div>
+              <div style="font-size:0.68rem;color:var(--kwi-ink-muted,#64748B);text-transform:uppercase;">Asking Price</div>
               <div style="font-size:1rem;font-weight:800;">${fmtMoneyMan(item.priceMan)}</div>
             </div>
             <div class="hw-modal-val-cell">
-              <div style="font-size:0.68rem;color:var(--text-secondary,#64748B);text-transform:uppercase;">Est. Fair Value</div>
+              <div style="font-size:0.68rem;color:var(--kwi-ink-muted,#64748B);text-transform:uppercase;">Est. Fair Value</div>
               <div style="font-size:1rem;font-weight:800;">${fmtMoneyMan(v.fairMan)} <span style="font-size:0.74rem;font-weight:700;">(${deltaStr})</span></div>
             </div>
             <div class="hw-modal-val-cell">
-              <div style="font-size:0.68rem;color:var(--text-secondary,#64748B);text-transform:uppercase;">Peer IQR Position</div>
+              <div style="font-size:0.68rem;color:var(--kwi-ink-muted,#64748B);text-transform:uppercase;">Peer IQR Position</div>
               <div style="font-size:0.84rem;font-weight:700;">${esc(v.iqrPos)}</div>
             </div>
             ${v.mlitLandMan > 0 ? `
               <div class="hw-modal-val-cell">
-                <div style="font-size:0.68rem;color:var(--text-secondary,#64748B);text-transform:uppercase;">MLIT Land Floor</div>
+                <div style="font-size:0.68rem;color:var(--kwi-ink-muted,#64748B);text-transform:uppercase;">MLIT Land Floor</div>
                 <div style="font-size:0.92rem;font-weight:800;">~${fmtMoneyMan(v.mlitLandMan)}</div>
               </div>
             ` : ''}
           </div>
-          <div style="font-size:0.78rem;line-height:1.48;color:var(--text-primary,#0F172A);">${esc(v.verdict)}</div>
+          <div style="font-size:0.78rem;line-height:1.48;color:var(--kwi-ink,#0F172A);">${esc(v.verdict)}</div>
           ${(() => {
             const ph = KWI.priceHistory && KWI.priceHistory.get ? KWI.priceHistory.get(item.url) : null;
             if (!ph || !ph.h || !ph.h.length) return '';
             const tl = KWI.priceHistory.formatTimeline(ph.h);
-            return `<div style="margin-top:0.45rem;font-size:0.74rem;padding:0.35rem 0.55rem;border-radius:7px;background:var(--bg-elevated,#FFFFFF);border:1px solid var(--border,rgba(15,23,42,0.08));" data-testid="house-modal-price-history">` +
+            return `<div style="margin-top:0.45rem;font-size:0.74rem;padding:0.35rem 0.55rem;border-radius:7px;background:var(--kwi-surface,#FFFFFF);border:1px solid var(--kwi-border,rgba(15,23,42,0.08));" data-testid="house-modal-price-history">` +
               `<strong>Price History:</strong> ${esc(tl)}` +
               (ph.isDrop ? ` <span style="color:#15803D;font-weight:700;">(📉 -${fmtMoneyMan(Math.abs(ph.diff))} / ${ph.pct}%)</span>` : '') +
             `</div>`;
           })()}
         </div>
         <div class="hw-modal-ftr">
-          <div style="font-size:0.78rem;color:var(--text-secondary,#64748B);">
+          <div style="font-size:0.78rem;color:var(--kwi-ink-muted,#64748B);">
             Land ${item.landSqm ? item.landSqm.toFixed(1) + ' m² (' + item.landTsubo + ' tsubo)' : '—'} ·
             Building ${item.bldgSqm ? item.bldgSqm.toFixed(1) + ' m²' : '—'} ·
             Built ${esc(item.built || '—')}
           </div>
-          <a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" class="hw-btn-primary" style="flex:0 0 auto;padding:0.52rem 1rem;">Open Official SUUMO Listing ↗</a>
+          <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            ${CITY_TO_MLIT_CODE[item.city] ? `<button type="button" class="hw-btn-sec" id="hw-modal-land" data-hw-land="${esc(CITY_TO_MLIT_CODE[item.city])}">🏖️ Compare ${esc(item.city)} Land →</button>` : ''}
+            <a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" class="hw-btn-primary" style="flex:0 0 auto;padding:0.52rem 1rem;">Open Official SUUMO Listing ↗</a>
+          </div>
         </div>
       </div>
     `;
     document.body.appendChild(backdrop);
+    document.body.style.overflow = 'hidden';
 
     const showIdx = (idx) => {
       activeIdx = (idx + imgs.length) % imgs.length;
@@ -1052,6 +1076,7 @@
     };
     const close = () => {
       document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = '';
       backdrop.remove();
     };
     document.addEventListener('keydown', onKey);
@@ -1059,6 +1084,14 @@
       if (e.target === backdrop) close();
     });
     backdrop.querySelector('#hw-modal-close').addEventListener('click', close);
+    const landBtn = backdrop.querySelector('#hw-modal-land');
+    if (landBtn) {
+      landBtn.addEventListener('click', () => {
+        const code = landBtn.getAttribute('data-hw-land');
+        close();
+        if (KWI.navigate) KWI.navigate('coastal', { selectedCoastalCity: code, selectedCoastalDistrict: '' });
+      });
+    }
     const mPrev = backdrop.querySelector('[data-hw-mprev]');
     const mNext = backdrop.querySelector('[data-hw-mnext]');
     if (mPrev) mPrev.addEventListener('click', e => { e.stopPropagation(); showIdx(activeIdx - 1); });
@@ -1117,7 +1150,7 @@
     const hasPlan = firstSlide.isPlan;
     const photoCount = gallery.length;
     const regMeta = REGION_META[h.region] || { label: h.region };
-    const tagsHtml = (h.tags || []).map(t => {
+    const tagsHtml = (h.tags || []).slice(0, 2).map(t => {
       if (t === 'waterfront') return '<span class="hw-tag hw-tag-wf">🌊 Waterfront</span>';
       if (t === 'designer') return '<span class="hw-tag hw-tag-des">🏛️ Designer</span>';
       if (t === 'luxury') return '<span class="hw-tag hw-tag-lux">✨ ¥100M+</span>';
@@ -1146,7 +1179,6 @@
             ? `<button type="button" class="hw-flip-btn" data-hw-flip="${idx}" title="Switch between Floor Plan and Exterior/Interior Photo">📷 Photo ⇄</button>`
             : ''}
           ${photoCount > 1 ? `<span class="hw-img-cnt">1 / ${photoCount}</span>` : ''}
-          <button type="button" class="hw-plan-pill" data-hw-open="${idx}">${hasPlan ? '📐 Floor Plan' : '📷 Photos'}</button>
         </div>
         <div class="hw-body">
           <div class="hw-region-line">
@@ -1163,7 +1195,7 @@
             if (!ph) return '';
             if (ph.isDrop) {
               return `<div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;font-size:0.72rem;" data-testid="house-price-drop">` +
-                `<span style="text-decoration:line-through;color:var(--text-secondary,#64748B);">${fmtMoneyMan(ph.p0)}</span>` +
+                `<span style="text-decoration:line-through;color:var(--kwi-ink-muted,#64748B);">${fmtMoneyMan(ph.p0)}</span>` +
                 `<span style="font-weight:700;padding:0.1rem 0.45rem;border-radius:999px;background:rgba(21,128,61,0.14);color:#15803D;">📉 -${fmtMoneyMan(Math.abs(ph.diff))} (${ph.pct}%)</span>` +
               `</div>`;
             }
@@ -1174,8 +1206,8 @@
           })()}
           <div class="hw-val-strip" data-testid="house-val-strip">
             <div class="hw-val-strip-row">
-              <span style="color:var(--text-secondary,#64748B);">Est. Fair Value</span>
-              <span style="font-weight:700;color:var(--text-primary,#0F172A);">${fmtMoneyMan(v.fairMan)} <span style="opacity:0.78;">(${deltaStr})</span></span>
+              <span style="color:var(--kwi-ink-muted,#64748B);">Est. Fair Value</span>
+              <span style="font-weight:700;color:var(--kwi-ink,#0F172A);">${fmtMoneyMan(v.fairMan)} <span style="opacity:0.78;">(${deltaStr})</span></span>
             </div>
             ${v.mlitLandMan > 0 ? `
               <div class="hw-val-floor${v.belowLandFloor ? ' is-steal' : ''}">
@@ -1347,6 +1379,19 @@
             <option value="built-desc"${ui.sort === 'built-desc' ? ' selected' : ''}>Newest Built First</option>
           </select>
         </div>
+        ${(() => {
+          const chips = [];
+          if (ui.category !== 'all') chips.push(['category', `Category: ${ui.category}`]);
+          if (ui.value !== 'all') chips.push(['value', `Value: ${ui.value}`]);
+          if (ui.region !== 'all') chips.push(['region', `Region: ${(REGION_META[ui.region] || {}).label || ui.region}`]);
+          if (ui.budget !== 'all') chips.push(['budget', `Budget: ${ui.budget}`]);
+          if (ui.query.trim()) chips.push(['query', `Search: "${ui.query.trim()}"`]);
+          if (!chips.length) return '';
+          return `<div class="hw-active-chips" data-testid="hw-active-chips">` +
+            chips.map(([k, lbl]) => `<button type="button" class="hw-chip-rm" data-hw-rm="${k}">${esc(lbl)} ✕</button>`).join('') +
+            `<button type="button" class="hw-chip-clear" id="hw-clear-all-chips" data-testid="hw-clear-all">Clear All</button>` +
+          `</div>`;
+        })()}
       </section>
 
       <div class="hw-meta-bar">
@@ -1354,13 +1399,7 @@
           Showing <strong>${visible.length}</strong> of <strong>${filtered.length}</strong> curated houses · Floor plan shown first when verified
           <button type="button" class="hw-info-btn" id="hw-toggle-method" data-testid="hw-method-btn">ⓘ How Value is Scored</button>
         </div>
-        <div class="hw-portal-links">
-          <span>Official Portals:</span>
-          <a class="hw-portal-chip" href="https://suumo.jp/chukoikkodate/kanagawa/sc_kamakura/" target="_blank" rel="noopener noreferrer">SUUMO Shonan ↗</a>
-          <a class="hw-portal-chip" href="https://www.homes.co.jp/kodate/kanagawa/list/" target="_blank" rel="noopener noreferrer">LIFULL HOME'S ↗</a>
-          <a class="hw-portal-chip" href="https://www.athome.co.jp/kodate/kanagawa/list/" target="_blank" rel="noopener noreferrer">At Home ↗</a>
-          <a class="hw-portal-chip" href="https://www.rehouse.co.jp/buy/kodate/" target="_blank" rel="noopener noreferrer">Mitsui Rehouse ↗</a>
-        </div>
+        <button type="button" class="hw-portal-chip" id="hw-open-drops">📉 House Price Drops</button>
       </div>
 
       ${visible.length ? `
@@ -1370,7 +1409,7 @@
       ` : `
         <div class="kwi-card" style="text-align:center;padding:2.5rem 1.5rem;">
           <div style="font-size:1.1rem;font-weight:700;margin-bottom:0.4rem;">No houses match these filters</div>
-          <div style="font-size:0.84rem;color:var(--text-secondary,#64748B);margin-bottom:1rem;">Try broadening your valuation, budget, region, or category selection.</div>
+          <div style="font-size:0.84rem;color:var(--kwi-ink-muted,#64748B);margin-bottom:1rem;">Try broadening your valuation, budget, region, or category selection.</div>
           <button type="button" class="hw-more-btn" id="hw-reset-filters">Reset All Filters</button>
         </div>
       `}
@@ -1380,6 +1419,14 @@
           <button type="button" class="hw-more-btn" id="hw-show-all" data-testid="hw-show-all">Show All ${filtered.length} Houses ↓</button>
         </div>
       ` : ''}
+
+      <div class="hw-portal-links" style="margin-top:1.25rem;padding-top:0.85rem;border-top:1px solid var(--kwi-border,rgba(15,23,42,0.1));">
+        <span style="font-size:0.74rem;color:var(--kwi-ink-muted,#64748B);font-weight:700;">Official Portals:</span>
+        <a class="hw-portal-chip" href="https://suumo.jp/chukoikkodate/kanagawa/sc_kamakura/" target="_blank" rel="noopener noreferrer">SUUMO Shonan ↗</a>
+        <a class="hw-portal-chip" href="https://www.homes.co.jp/kodate/kanagawa/list/" target="_blank" rel="noopener noreferrer">LIFULL HOME'S ↗</a>
+        <a class="hw-portal-chip" href="https://www.athome.co.jp/kodate/kanagawa/list/" target="_blank" rel="noopener noreferrer">At Home ↗</a>
+        <a class="hw-portal-chip" href="https://www.rehouse.co.jp/buy/kodate/" target="_blank" rel="noopener noreferrer">Mitsui Rehouse ↗</a>
+      </div>
     `;
 
     // Bind events
@@ -1387,6 +1434,25 @@
     if (methBtn) methBtn.addEventListener('click', () => { ui.showMethod = !ui.showMethod; renderWorkspace(root); });
     const closeMeth = root.querySelector('#hw-close-method');
     if (closeMeth) closeMeth.addEventListener('click', () => { ui.showMethod = false; renderWorkspace(root); });
+    const dropsBtn = root.querySelector('#hw-open-drops');
+    if (dropsBtn) dropsBtn.addEventListener('click', () => { if (KWI.dealAlerts && KWI.dealAlerts.open) KWI.dealAlerts.open('drops'); });
+
+    root.querySelectorAll('[data-hw-rm]').forEach(b => {
+      b.addEventListener('click', () => {
+        const k = b.getAttribute('data-hw-rm');
+        if (k === 'query') ui.query = '';
+        else ui[k] = 'all';
+        ui.showAll = false;
+        renderWorkspace(root);
+      });
+    });
+    const clearChipsBtn = root.querySelector('#hw-clear-all-chips');
+    if (clearChipsBtn) {
+      clearChipsBtn.addEventListener('click', () => {
+        ui.category = 'all'; ui.value = 'all'; ui.region = 'all'; ui.budget = 'all'; ui.query = ''; ui.showAll = false;
+        renderWorkspace(root);
+      });
+    }
 
     root.querySelectorAll('[data-hw-cat]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -1490,6 +1556,18 @@
     render: renderWorkspace,
     bind: function () {},
     onHydrated: function () {},
+  };
+  KWI.housesWorkspace = {
+    focus: (region, query) => {
+      if (region && REGION_META[region]) ui.region = region;
+      if (typeof query === 'string') ui.query = query;
+      ui.showAll = false;
+      KWI.navigate('houses');
+      setTimeout(() => {
+        const root = document.getElementById('view-houses');
+        if (root && KWI.state.tab === 'houses') renderWorkspace(root);
+      }, 120);
+    },
   };
 
   // Preload silently in background so switching to the tab feels instantaneous

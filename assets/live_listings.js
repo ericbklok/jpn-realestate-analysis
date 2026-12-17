@@ -134,10 +134,10 @@
     const st = document.createElement('style');
     st.id = 'kwi-live-listings-css';
     st.textContent = `
-      .ll-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.55rem; margin-top: 0.65rem; padding: 0.55rem 0.75rem; border-radius: 9px; background: var(--kwi-surface-2, rgba(176,141,87,0.05)); border: 1px solid var(--kwi-border); }
+      .ll-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.55rem; margin-top: 0.65rem; padding: 0.55rem 0.75rem; border-radius: 9px; background: var(--kwi-surface-subtle, rgba(176,141,87,0.05)); border: 1px solid var(--kwi-border); }
       .ll-ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
       .ll-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0.85rem; margin-top: 0.8rem; }
-      .ll-card { border: 1px solid var(--kwi-border); border-radius: 11px; overflow: hidden; background: var(--kwi-surface-2, var(--kwi-surface)); display: flex; flex-direction: column; transition: border-color 0.18s, transform 0.16s, box-shadow 0.18s; }
+      .ll-card { border: 1px solid var(--kwi-border); border-radius: 11px; overflow: hidden; background: var(--kwi-surface); display: flex; flex-direction: column; transition: border-color 0.18s, transform 0.16s, box-shadow 0.18s; }
       .ll-card:hover { border-color: var(--lux-gold, #B08D57); transform: translateY(-2px); box-shadow: 0 10px 28px rgba(15, 35, 58, 0.1); }
       .ll-media { position: relative; aspect-ratio: 16 / 10; background: #0D1B2A; overflow: hidden; cursor: pointer; }
       .ll-media.is-plan { background: #FFFFFF; }
@@ -149,7 +149,9 @@
       .ll-media-flip:hover { background: #C7A264; color: #0B1522; border-color: transparent; }
       .ll-media-cnt { position: absolute; bottom: 8px; right: 8px; padding: 0.16rem 0.45rem; font-size: 0.67rem; font-weight: 700; border-radius: 6px; background: rgba(10, 18, 28, 0.72); color: #FAF6EE; pointer-events: none; }
       .ll-media { touch-action: pan-y; user-select: none; }
-      .ll-nav-btn { position: absolute; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.42); background: rgba(10, 18, 28, 0.72); color: #FFFFFF; font-size: 1.15rem; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 3; opacity: 0.85; transition: background 0.15s, opacity 0.15s; }
+      .ll-nav-btn { position: absolute; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.42); background: rgba(10, 18, 28, 0.76); color: #FFFFFF; font-size: 1.15rem; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 3; opacity: 0; transition: background 0.15s, opacity 0.16s; }
+      .ll-card:hover .ll-nav-btn, .ll-plan-stage .ll-nav-btn { opacity: 0.9; }
+      @media (hover: none) { .ll-nav-btn { opacity: 0.85; } }
       .ll-nav-btn:hover { background: #C7A264; color: #0B1522; opacity: 1; border-color: transparent; }
       .ll-nav-prev { left: 8px; }
       .ll-nav-next { right: 8px; }
@@ -617,11 +619,11 @@
           ).join('') +
         `</div>` +
       `</div>` +
-      `<div class="ll-portals">` +
+      cardsHtml +
+      `<div class="ll-portals" style="margin-top:0.9rem;">` +
         `<span class="ll-portals-lbl">Break out to official sites:</span>` +
         portals.map(p => `<a class="ll-portal-link" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.name)} ↗</a>`).join('') +
-      `</div>` +
-      cardsHtml;
+      `</div>`;
 
     wirePhotoFlip(host, shownItems, fallbackImg);
 
@@ -777,11 +779,11 @@
         `</div>` +
         `<span class="text-xs" style="color:var(--kwi-ink-muted);">Swipe cards or click <strong>📐 Plot Map</strong> to zoom</span>` +
       `</div>` +
-      `<div class="ll-portals">` +
+      cardsHtml +
+      `<div class="ll-portals" style="margin-top:0.9rem;">` +
         `<span class="ll-portals-lbl">Break out to official sites:</span>` +
         portals.map(p => `<a class="ll-portal-link" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.name)} ↗</a>`).join('') +
-      `</div>` +
-      cardsHtml;
+      `</div>`;
 
     wirePhotoFlip(host, shownItems, fallbackImg);
 

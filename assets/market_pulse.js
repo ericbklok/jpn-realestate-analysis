@@ -112,6 +112,13 @@
         line-height: 1.45;
         color: #FAF6EE;
       }
+      .mp-hero .kwi-pill {
+        background: rgba(255, 255, 255, 0.1);
+        color: #F8F6F0;
+        border-color: rgba(255, 255, 255, 0.24);
+      }
+      .mp-hero .kwi-pill:hover { background: rgba(255, 255, 255, 0.2); color: #FFFFFF; }
+      .mp-hero .kwi-pill.is-active { background: #C5A059; color: #0B1220; border-color: #C5A059; font-weight: 700; }
       .mp-chart-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -124,7 +131,7 @@
         border-radius: 12px;
         padding: 0.95rem 1.05rem;
       }
-      .mp-svg { width: 100%; height: 195px; display: block; overflow: visible; }
+      .mp-svg { width: 100%; height: auto; max-height: 205px; display: block; overflow: visible; }
       .mp-tower-kpis {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -133,7 +140,7 @@
       }
       @media (max-width: 780px) { .mp-tower-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
       .mp-tkpi {
-        background: var(--kwi-surface-2, rgba(176, 141, 87, 0.05));
+        background: var(--kwi-surface-subtle, rgba(176, 141, 87, 0.05));
         border: 1px solid var(--kwi-border);
         border-radius: 10px;
         padding: 0.65rem 0.78rem;
@@ -150,7 +157,7 @@
       }
       .mp-table td { padding: 0.52rem 0.6rem; border-bottom: 1px solid var(--kwi-border); vertical-align: middle; }
       .mp-table tbody tr { cursor: pointer; transition: background 0.14s; }
-      .mp-table tbody tr:hover { background: var(--kwi-surface-2, rgba(176, 141, 87, 0.08)); }
+      .mp-table tbody tr:hover { background: var(--kwi-surface-subtle, rgba(176, 141, 87, 0.08)); }
       .mp-pill-good { color: #15803D; font-weight: 700; }
       .mp-pill-warn { color: #B45309; font-weight: 700; }
       .mp-pill-risk { color: #B91C1C; font-weight: 700; }
@@ -160,7 +167,7 @@
       .mp-drop-row {
         display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap;
         padding: 0.52rem 0.7rem; border-radius: 9px; border: 1px solid var(--kwi-border);
-        background: var(--kwi-surface-2, rgba(176,141,87,0.04)); font-size: 0.76rem;
+        background: var(--kwi-surface-subtle, rgba(176,141,87,0.04)); font-size: 0.76rem;
       }
     `;
     document.head.appendChild(st);
@@ -197,7 +204,7 @@
       : '';
 
     return `
-      <svg class="mp-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(opts.aria || 'Trend chart')}">
+      <svg class="mp-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(opts.aria || 'Trend chart')}">
         <defs>
           <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="${stroke}" stop-opacity="0.28" />
@@ -233,7 +240,7 @@
     const barW = Math.min(22, Math.max(6, slotW * 0.32));
 
     return `
-      <svg class="mp-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Daily New vs Delisted Listings">
+      <svg class="mp-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Daily New vs Delisted Listings">
         ${[0, Math.round(maxV / 2), maxV].map(t => `
           <line x1="${padL}" x2="${W - padR}" y1="${yOf(t).toFixed(1)}" y2="${yOf(t).toFixed(1)}" stroke="currentColor" stroke-opacity="0.1" />
           <text x="${padL - 6}" y="${(yOf(t) + 3.5).toFixed(1)}" text-anchor="end" fill="currentColor" fill-opacity="0.58" font-size="10">${t}</text>

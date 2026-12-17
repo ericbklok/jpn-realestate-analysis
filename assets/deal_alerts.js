@@ -185,13 +185,16 @@
         .da-form-grid { grid-template-columns: 1fr; }
       }
       #kwi-alerts-toast {
-        position: fixed; right: 1.15rem; bottom: 1.15rem; z-index: 99975;
-        max-width: 370px; padding: 0.9rem 1.05rem; border-radius: 12px;
+        position: fixed; right: 1.15rem; bottom: 1.15rem; z-index: 99960;
+        max-width: 365px; padding: 0.9rem 1.05rem; border-radius: 12px;
         background: linear-gradient(145deg, #10243A, #0A1726);
         color: #FAF6EE; border: 1px solid rgba(210, 176, 120, 0.5);
         box-shadow: 0 18px 46px rgba(0, 0, 0, 0.38);
         display: flex; flex-direction: column; gap: 0.5rem;
         animation: daToastIn 0.28s ease;
+      }
+      @media (max-width: 768px) {
+        #kwi-alerts-toast { left: 0.85rem; right: 0.85rem; bottom: 4.6rem; max-width: none; }
       }
       @keyframes daToastIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
     `;
@@ -439,6 +442,9 @@
 
   function maybeShowToast(force) {
     if (toastShown && !force) return;
+    try {
+      if (!force && sessionStorage.getItem('kwi_alerts_toast_seen_v1') === '1') return;
+    } catch (_) {}
     const drops = getPriceDrops();
     const gv = getGreatValueDeals();
     const sm = getAllSavedMatches();
@@ -449,6 +455,7 @@
       return;
     }
     toastShown = true;
+    try { sessionStorage.setItem('kwi_alerts_toast_seen_v1', '1'); } catch (_) {}
 
     const existing = document.getElementById('kwi-alerts-toast');
     if (existing) existing.remove();
@@ -857,7 +864,11 @@
         if (kind === 'tower') {
           KWI.navigate('wangan', { selectedTowerId: eid, selectedWanganDistrict: did || 'toyosu' });
         } else if (kind === 'house') {
-          KWI.navigate('houses');
+          if (KWI.housesWorkspace && KWI.housesWorkspace.focus) {
+            KWI.housesWorkspace.focus(eid, '');
+          } else {
+            KWI.navigate('houses');
+          }
         } else {
           KWI.navigate('coastal', { selectedCoastalCity: eid, selectedCoastalDistrict: '' });
         }
@@ -865,6 +876,7 @@
     });
   }
 
+  let drawerEscHandler = null;
   function openDrawer(initialTab) {
     if (initialTab) activeDrawerTab = initialTab;
     closeDrawer();
@@ -896,7 +908,22 @@
     document.body.appendChild(bg);
     document.body.style.overflow = 'hidden';
 
-    bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-da-close]')) closeDrawer(); });
+    if (drawerEscHandler) document.removeEventListener('keydown', drawerEscHandler);
+    drawerEscHandler = (e) => {
+      if (e.key === 'Escape') {
+        document.removeEventListener('keydown', drawerEscHandler);
+        drawerEscHandler = null;
+        closeDrawer();
+      }
+    };
+    document.addEventListener('keydown', drawerEscHandler);
+
+    bg.addEventListener('click', (e) => {
+      if (e.target === bg || e.target.closest('[data-da-close]')) {
+        if (drawerEscHandler) { document.removeEventListener('keydown', drawerEscHandler); drawerEscHandler = null; }
+        closeDrawer();
+      }
+    });
     bg.querySelectorAll('[data-da-tab]').forEach(t => {
       t.addEventListener('click', () => {
         activeDrawerTab = t.dataset.daTab;
