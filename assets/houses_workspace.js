@@ -222,7 +222,7 @@
   function loadData() {
     if (housesData) return Promise.resolve(housesData);
     if (!loadPromise) {
-      loadPromise = fetch('data/houses_listings.json?v=' + Math.floor(Date.now() / 300000))
+      loadPromise = fetch('data/houses_listings.json?t=' + Date.now(), { cache: 'no-store' })
         .then(r => (r.ok ? r.json() : null))
         .then(d => {
           housesData = d || { updatedAt: '', stats: {}, houses: [] };

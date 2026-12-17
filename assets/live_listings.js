@@ -188,7 +188,7 @@
   function loadListings() {
     if (listingsData) return Promise.resolve(listingsData);
     if (loadPromise) return loadPromise;
-    loadPromise = fetch('data/live_listings.json')
+    loadPromise = fetch('data/live_listings.json?t=' + Date.now(), { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
       .then(d => {
         if (d) listingsData = d;

@@ -64,7 +64,7 @@
     }
     if (cachedHist) return Promise.resolve(cachedHist);
     if (!histPromise) {
-      histPromise = fetch('data/price_history.json?t=' + Math.floor(Date.now() / 300000))
+      histPromise = fetch('data/price_history.json?t=' + Date.now(), { cache: 'no-store' })
         .then(r => (r.ok ? r.json() : null))
         .then(d => { cachedHist = d; return d; })
         .catch(() => null);
